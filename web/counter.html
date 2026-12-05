@@ -7,9 +7,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-<script>try{if(localStorage.getItem('ctr_theme')==='light')document.documentElement.dataset.theme='light'}catch(e){}</script>
+<script>document.documentElement.dataset.theme='light';try{if(localStorage.getItem('ctr_theme')==='dark')delete document.documentElement.dataset.theme}catch(e){}</script>
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="counter.css?v=7">
+<link rel="stylesheet" href="counter.css?v=8">
 </head>
 <body class="counter">
 <header class="c-head">
@@ -95,7 +95,7 @@
   <button data-min="2" class="btn danger c-reset" id="reset">RESET DEMO</button>
   <div data-min="2" class="dim c-foot">Fictional shop, staged clips, simulated money. Coverage: <span id="coverage">—</span></div>
 </main>
-<script src="counter-local.js?v=7"></script>
-<script src="counter.js?v=7"></script>
+<script src="counter-local.js?v=8"></script>
+<script src="counter.js?v=8"></script>
 </body>
 </html>
