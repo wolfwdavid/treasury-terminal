@@ -12,7 +12,23 @@ const CHIPS = {
   en: ['What did we sell today?', 'What was ordered? Is delivery confirmed?', 'Can I afford a $150 order before rent?'],
 };
 const PH = { yue: '問下個助手…', cmn: '问问助手…', en: 'Ask about sales, orders, rent…' };
-const C = { state: null, offline: false, lang: 'yue', rec: null, listening: false };
+const C = { state: null, offline: false, lang: 'yue', rec: null, listening: false, step: 0 };
+// guided start: 0 = only the guide card, 1 = + totals and chat, 2 = everything
+try { C.step = Math.min(2, Number(localStorage.getItem('ctr_step')) || 0); } catch { /* storage blocked */ }
+function setStep(n) { C.step = n; try { localStorage.setItem('ctr_step', String(n)); } catch { /* ignore */ } renderGuide(); }
+function renderGuide() {
+  document.querySelectorAll('[data-min]').forEach(n => { n.hidden = C.step < Number(n.dataset.min); });
+  $('more').textContent = C.step >= 2 ? 'SIMPLE VIEW' : 'SHOW EVERYTHING';
+  const q = (C.state?.events ?? []).filter(e => e.type !== 'correction' && e.review_state === 'unresolved' && e.type !== 'supplier_order');
+  if (q.length) {
+    $('guide-msg').textContent = 'I think I saw a sale at the counter. Can you confirm the amount?';
+    $('guide-ev').innerHTML = evHtml(q[0], `<div class="acts"><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="$ amount" aria-label="Confirmed amount" value="${q[0].amount ?? ''}">
+      <button class="btn ok" data-act="confirm">CONFIRM</button><button class="btn danger" data-act="reject">NOT A SALE</button></div>`).replace(/id="ev-/, 'id="g-ev-');
+  } else {
+    $('guide-msg').textContent = C.step ? `All caught up. Confirmed sales today: ${usd(C.state?.totals?.confirmed_sales)}. Ask me anything about today.` : 'Watching the counter. Nothing to confirm yet.';
+    $('guide-ev').innerHTML = '';
+  }
+}
 try { C.lang = BCP47[localStorage.getItem('ctr_lang')] ? localStorage.getItem('ctr_lang') : 'yue'; } catch { /* storage blocked */ }
 
 async function call(path, body) {
@@ -93,6 +109,7 @@ function render() {
   const cov = s.coverage ?? {};
   $('coverage').textContent = `${String(cov.from ?? '?').slice(11, 16)}–${String(cov.to ?? '?').slice(11, 16)}${(cov.gaps ?? []).length ? ` · ${cov.gaps.length} gap(s)` : ''}`;
   renderLang();
+  renderGuide();
 }
 
 function renderLang() {
@@ -201,9 +218,9 @@ async function onEventAction(btn) {
     if (f) f.textContent = `Replayed ${ev.source.ref}: ${added ? `${added} new event(s)` : 'already recorded, no new event'} · confirmed sales ${usd(before)} → ${usd(after)}`;
   } else if (btn.dataset.act === 'confirm') {
     if (amt == null || !(amt >= 0)) { flash.textContent = 'Enter the amount actually received before confirming.'; return; }
-    await act(`/events/${encodeURIComponent(id)}/review`, { state: 'confirmed', amount: amt }, flash);
+    if (await act(`/events/${encodeURIComponent(id)}/review`, { state: 'confirmed', amount: amt }, flash) != null && C.step < 1) setStep(1);
   } else if (btn.dataset.act === 'reject') {
-    await act(`/events/${encodeURIComponent(id)}/review`, { state: 'rejected' }, flash);
+    if (await act(`/events/${encodeURIComponent(id)}/review`, { state: 'rejected' }, flash) != null && C.step < 1) setStep(1);
   } else if (btn.dataset.act === 'correct') {
     if (amt == null || !(amt >= 0)) { flash.textContent = 'Enter the corrected amount.'; return; }
     await act(`/events/${encodeURIComponent(id)}/correct`, { amount: amt }, flash);
@@ -231,6 +248,7 @@ document.querySelectorAll('.c-tabs [data-tab]').forEach(b => b.addEventListener(
 showPane('review-sec');
 $('cash-rm').addEventListener('click', () => act('/opening_cash', { amount: null }));
 $('cash-set').addEventListener('click', () => act('/opening_cash', { amount: 500 }));
-$('reset').addEventListener('click', async () => { if (await act('/reset', {}) != null) $('answer').innerHTML = ''; });
+$('reset').addEventListener('click', async () => { if (await act('/reset', {}) != null) { $('answer').innerHTML = ''; setStep(0); } });
+$('more').addEventListener('click', () => setStep(C.step < 2 ? 2 : (C.state?.totals?.unresolved_count ? 0 : 1)));
 if ('speechSynthesis' in window) speechSynthesis.getVoices(); // warm the async voice list
 load();

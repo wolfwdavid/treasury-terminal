@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="counter.css?v=4">
+<link rel="stylesheet" href="counter.css?v=5">
 </head>
 <body class="counter">
 <header class="c-head">
@@ -23,12 +23,17 @@
 </header>
 
 <main class="c-main">
-  <section class="c-card c-rec" aria-label="Capture">
+  <section class="c-card c-guide" id="guide" aria-live="polite">
+    <div class="c-lbl" id="guide-msg">Watching the counter…</div>
+    <div id="guide-ev"></div>
+    <button type="button" class="btn ghost" id="more">SHOW EVERYTHING</button>
+  </section>
+  <section data-min="2" class="c-card c-rec" aria-label="Capture">
     <button id="rec" class="c-recbtn" aria-pressed="false">PAUSED</button>
     <div class="c-recnote">Display only: no live microphone capture. Events come from <b>STAGED</b> clips below.</div>
   </section>
 
-  <section class="c-card c-totals" aria-label="Totals">
+  <section data-min="1" class="c-card c-totals" aria-label="Totals">
     <div class="c-lbl">CONFIRMED SALES TODAY</div>
     <div class="c-big" id="sales">—</div>
     <div class="c-row">
@@ -41,7 +46,7 @@
     </div>
   </section>
 
-  <section class="c-card c-chat" aria-label="Ask">
+  <section data-min="1" class="c-card c-chat" aria-label="Ask">
     <div id="answer" class="c-thread" aria-live="polite"></div>
     <div class="c-orbwrap">
       <button type="button" id="mic" class="c-orb" aria-pressed="false" aria-label="Tap to speak"><span></span></button>
@@ -58,37 +63,37 @@
     <div id="voice-note" class="dim"></div>
   </section>
 
-  <nav class="c-tabs" role="tablist" aria-label="Shop records">
+  <nav data-min="2" class="c-tabs" role="tablist" aria-label="Shop records">
     <button role="tab" data-tab="review-sec" aria-selected="true">REVIEW</button>
     <button role="tab" data-tab="orders-sec" aria-selected="false">ORDERS</button>
     <button role="tab" data-tab="bills-sec" aria-selected="false">BILLS</button>
     <button role="tab" data-tab="history-sec" aria-selected="false">HISTORY</button>
   </nav>
 
-  <section class="c-card c-pane" id="review-sec" aria-label="Review queue">
+  <section data-min="2" class="c-card c-pane" id="review-sec" aria-label="Review queue">
     <div class="c-lbl">REVIEW QUEUE</div>
     <div id="review"></div>
   </section>
 
-  <section class="c-card c-pane" id="orders-sec" aria-label="Orders">
+  <section data-min="2" class="c-card c-pane" id="orders-sec" aria-label="Orders">
     <div class="c-lbl">ORDERS</div>
     <div id="orders"></div>
   </section>
 
-  <section class="c-card c-pane" id="bills-sec" aria-label="Obligations">
+  <section data-min="2" class="c-card c-pane" id="bills-sec" aria-label="Obligations">
     <div class="c-lbl">OBLIGATIONS</div>
     <div id="obligations"></div>
   </section>
 
-  <section class="c-card c-pane" id="history-sec" aria-label="Counter history">
+  <section data-min="2" class="c-card c-pane" id="history-sec" aria-label="Counter history">
     <div class="c-lbl">COUNTER HISTORY <span class="dim">· replaying a clip must not double count</span></div>
     <div id="history"></div>
   </section>
 
-  <button class="btn danger c-reset" id="reset">RESET DEMO</button>
-  <div class="dim c-foot">Fictional shop, staged clips, simulated money. Coverage: <span id="coverage">—</span></div>
+  <button data-min="2" class="btn danger c-reset" id="reset">RESET DEMO</button>
+  <div data-min="2" class="dim c-foot">Fictional shop, staged clips, simulated money. Coverage: <span id="coverage">—</span></div>
 </main>
-<script src="counter-local.js?v=4"></script>
-<script src="counter.js?v=4"></script>
+<script src="counter-local.js?v=5"></script>
+<script src="counter.js?v=5"></script>
 </body>
 </html>

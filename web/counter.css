@@ -101,3 +101,8 @@ body.counter { font:16px/1.45 var(--sans); }
 .c-chat .c-chips button { border-radius:999px; border-style:solid; border-color:rgba(255,255,255,.12); background:#121722; }
 @media (max-width: 760px) { .c-orb { width:88px; height:88px; } .c-thread { max-height:40vh; } }
 @media (prefers-reduced-motion: reduce) { .c-orb, .c-orb span, .dots i { animation:none !important; } }
+/* guided start: sections appear one step at a time (data-min) */
+[data-min][hidden] { display:none !important; }
+.c-guide { display:flex; flex-direction:column; gap:10px; }
+.c-guide #guide-msg { font-size:1rem; color:var(--text, inherit); letter-spacing:0; }
+.c-guide #more { align-self:flex-start; }
