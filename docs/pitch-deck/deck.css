@@ -1,0 +1,30 @@
+body { font-family: 'Inter', Arial, sans-serif; color: #E9ECF2; }
+section { padding: 128px; background: #0B0F17; color: #E9ECF2; display: flex; flex-direction: column; gap: 40px; }
+section.alt { background: #121826; }
+section.accent { background: #F5C451; color: #14141A; }
+h1, h2, h3 { font-family: 'Space Grotesk', Arial, sans-serif; color: #F5F2EA; }
+h1 { font-size: 120px; font-weight: 700; line-height: 1.0; }
+h2 { font-size: 72px; font-weight: 700; line-height: 1.05; }
+h3 { font-size: 40px; font-weight: 600; line-height: 1.15; }
+p { font-size: 32px; line-height: 1.4; color: #B9C2D3; }
+.eyebrow { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 26px; letter-spacing: 6px; font-weight: 600; color: #F5C451; }
+.lead { font-size: 40px; line-height: 1.35; color: #D5DBE7; }
+.gold { color: #F5C451; }
+.violet { color: #A994FF; }
+.green { color: #5CE0A0; }
+.red { color: #FF7A8A; }
+.row { display: flex; gap: 32px; }
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.cards3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 28px; }
+.card { background: #161D2B; border: 1px solid #2A3346; border-radius: 24px; padding: 36px; display: flex; flex-direction: column; gap: 14px; }
+.card .k { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 26px; letter-spacing: 4px; font-weight: 600; color: #A994FF; }
+.card p { font-size: 28px; }
+.bubble-me { align-self: flex-end; background: #2B3140; border-radius: 36px 36px 10px 36px; padding: 28px 40px; font-size: 36px; color: #EEF2F0; max-width: 1200px; }
+.bubble-bot { align-self: flex-start; background: #161D2B; border: 1px solid #2A3346; border-radius: 36px 36px 36px 10px; padding: 32px 40px; font-size: 36px; color: #EEF2F0; max-width: 1400px; }
+.eq { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 96px; font-weight: 700; color: #F5F2EA; }
+.quote { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 80px; font-weight: 600; line-height: 1.1; color: #F5F2EA; }
+.small { font-size: 26px; color: #8E98AC; }
+.orb { width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #C9B8FF 0%, #7B5CFF 30%, #2BB6FF 65%, #0B1220 100%); box-shadow: 0 0 80px rgba(123,92,255,.5); }
+.rise { animation: rise 600ms ease-out both; }
+.d1 { animation-delay: 120ms; } .d2 { animation-delay: 240ms; } .d3 { animation-delay: 360ms; } .d4 { animation-delay: 480ms; }
+@keyframes rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
