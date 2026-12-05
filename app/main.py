@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 import uuid
 from contextlib import asynccontextmanager
 
@@ -22,6 +23,8 @@ _LOOP: dict = {}
 async def lifespan(_app):
     _LOOP["loop"] = asyncio.get_running_loop()
     tools.load_snapshot()  # out/snapshot.json, else the test fixture
+    if llm.provider() == "ollama":  # pre-load the model so the first demo call is not cold
+        threading.Thread(target=llm.warm, daemon=True).start()
     yield
 
 
@@ -38,7 +41,7 @@ def publish(event: str, data) -> None:
 @app.get("/api/health")
 def health():
     prov = llm.provider()
-    return {"ok": True, "provider": prov, "model": llm.model(),
+    return {"ok": True, "provider": prov, "model": llm.model(), "mode": llm.mode(),
             "ollama_reachable": llm.ollama_reachable() if prov == "ollama" else None,
             "snapshot": tools._CTX.get("snapshot_source"), "killed": proposals.STATE["killed"]}
 
@@ -147,6 +150,14 @@ def kill():
     proposals.kill()
     publish("kill", {"killed": True})
     return {"killed": True}
+
+
+@app.post("/api/reset")
+def reset():
+    out = proposals.reset()
+    publish("reset", out)
+    publish("audit", {"verified": audit.verify()[0], "n": len(audit.read())})
+    return out
 
 
 app.mount("/", StaticFiles(directory=ROOT / "web", html=True, check_dir=False), name="web")

@@ -53,7 +53,9 @@ async function loadHealth() {
   try {
     const h = await getJSON('/api/health');
     const p = h?.provider ?? h?.llm_provider ?? h?.llm ?? '—';
-    $('llm').textContent = p === 'none' ? 'rules' : p + (h?.model ? ` / ${h.model}` : '');
+    // e.g. gemma4:e4b on ollama -> "GEMMA 4 · LOCAL · HYBRID"
+    const name = String(h?.model ?? p).split(':')[0].replace(/([a-z])(\d)/i, '$1 $2').toUpperCase();
+    $('llm').textContent = p === 'none' ? 'RULES' : [name, p === 'ollama' ? 'LOCAL' : 'CLOUD', h?.mode].filter(Boolean).join(' · ').toUpperCase();
     if (h?.killed) setKilled(true);
   } catch { $('llm').textContent = 'offline'; }
 }
@@ -302,14 +304,14 @@ async function actOnProposal(card, act) {
 
 const DELTA_USD = new Set(['operating_cash', 'buffer', 'idle_cash', 'investable', 'cash_at_risk', 'fx_var95']);
 function fmtDelta(x, v) {
+  if (x.kind === 'customer') return v == null ? '—' : `P(on-time) ${typeof v === 'number' ? prob(v) : v}`;
   if (typeof v !== 'number') return v ?? '—';
   if (x.kind === 'fx') return num(v, x.subject.endsWith('JPY') ? 2 : 4);
-  if (x.kind === 'customer') return `P(on-time) ${prob(v)}`;
   return DELTA_USD.has(x.subject) ? usd(v) : num(v, 1);
 }
 function renderDelta() {
   const d = S.snap.delta ?? [];
-  $('delta').innerHTML = d.length ? d.map(x => `<div class="delta"><span class="chip tag-${esc(x.tag)}">${esc(x.tag)}</span><div><b>${esc(String(x.subject ?? '').replace(/_/g, ' '))}</b> <span class="dim">${esc(x.kind)}</span><br>${esc(fmtDelta(x, x.from))} → ${esc(fmtDelta(x, x.to))}</div></div>`).join('')
+  $('delta').innerHTML = d.length ? d.map(x => `<div class="delta"><span class="chip tag-${esc(x.tag)}">${esc(x.tag)}</span><div><b>${esc(String(x.subject ?? '').replace(/_/g, ' '))}</b> <span class="dim">${esc(x.kind)}</span><br>${esc(fmtDelta(x, x.from))} → ${esc(fmtDelta(x, x.to))}${x.detail ? `<br><span class="dim">${esc(x.detail)}</span>` : ''}</div></div>`).join('')
     : '<div class="empty">No changes since last run</div>';
 }
 function renderAlerts() {
@@ -319,7 +321,12 @@ function renderAlerts() {
     : '<div class="empty">No alerts</div>';
 }
 
-/* ---------------- kill / lite / stream ---------------- */
+/* ---------------- kill / reset / lite / stream ---------------- */
+function onReset() {
+  S.proposals.clear(); renderProposals(); setKilled(false);
+  $('trace').innerHTML = '';
+  if (S.tab === 'audit') renderAudit();
+}
 function setKilled(on) {
   S.killed = on; $('kill-banner').hidden = !on; $('kill').disabled = on; renderProposals();
 }
@@ -338,6 +345,7 @@ function connectStream() {
   on('audit', () => S.tab === 'audit' && renderAudit());
   on('tick', d => { if (d && S.snap) { S.snap.market = { ...S.snap.market, ...d }; renderTicker(); renderRates(); } });
   on('kill', () => setKilled(true));
+  on('reset', onReset);
   es.onerror = () => { if (!S.live) es.close(); }; // fixture mode: no server, stop retrying
 }
 
@@ -367,6 +375,18 @@ $('lite').onclick = () => setLite(!document.body.classList.contains('lite'));
 $('kill').onclick = async () => {
   if (!confirm('Engage kill switch? All proposals become read-only.')) return;
   try { await post('/api/kill'); setKilled(true); } catch (e) { alert(`Kill failed: ${e.message}`); }
+};
+$('reset').onclick = async () => {
+  const b = $('reset');
+  if (!b.classList.contains('armed')) { // two-step confirm, no blocking dialog
+    b.classList.add('armed'); b.textContent = 'CLICK AGAIN TO CONFIRM';
+    S.resetTimer = setTimeout(() => { b.classList.remove('armed'); b.textContent = 'RESET DEMO'; }, 3000);
+    return;
+  }
+  clearTimeout(S.resetTimer); b.classList.remove('armed'); b.disabled = true; b.textContent = 'RESETTING…';
+  try { await post('/api/reset'); onReset(); b.textContent = 'RESET DEMO'; }
+  catch (e) { b.textContent = 'RESET FAILED'; console.warn(e); setTimeout(() => { b.textContent = 'RESET DEMO'; }, 3000); }
+  b.disabled = false;
 };
 try { setLite(localStorage.getItem('tt-lite') === '1'); } catch { /* storage blocked */ }
 tickClock(); setInterval(tickClock, 1000);

@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from engine.contracts import GRACE_DAYS
 from engine.data.generator import generate
 from engine.trends.delta import diff, tier_alerts
 from engine.trends.detect import detect_all
@@ -28,10 +29,12 @@ def test_halcyon_alarms_before_ontime_drop(trends):
     assert h["cusum"][h["alarm_idx"]] > h["threshold"]
 
 
-@pytest.mark.xfail(reason="seed 42: alarm idx 90, on-time<50% idx 92 -> lead 2; generator drift (+1.5 d/invoice) "
-                          "crosses grace within ~3 invoices", strict=False)
-def test_halcyon_lead_at_least_3(trends):
-    assert _cust(trends, "C001")["lead_invoices"] >= 3
+@pytest.mark.parametrize("seed,min_lead", [(42, 4), (7, 3), (123, 3)])
+def test_halcyon_lead_and_ends_late(seed, min_lead):
+    tr = detect_all(generate(seed=seed), {"trends": {}})
+    h = _cust(tr, "C001")
+    assert h["status"] == "alarm" and h["lead_invoices"] >= min_lead
+    assert sum(d <= GRACE_DAYS for d in h["days_late"][-6:]) < 3   # on-time rate < 50% over the last 6
 
 
 def test_stable_customers_rarely_alarm(ledger, trends):
@@ -101,8 +104,25 @@ def test_diff_tags():
     assert diff(None, _snap()) == []
     prev = _snap(scores=[_score("A", 1e5, 0.8), _score("B", 1e5, 0.4), _score("C", 1e5, 0.5)],
                  customers=[_tr("A", "watch")], kpis={"dso": 40.0, "operating_cash": 10e6})
-    cur = _snap(scores=[_score("A", 1e5, 0.4), _score("B", 1e5, 0.7), _score("C", 1e5, 0.55)],
+    cur = _snap(scores=[_score("A", 1e5, 0.4), _score("B", 1e5, 0.7), _score("C", 1e5, 0.53)],
                 customers=[_tr("A", "alarm")], kpis={"dso": 44.0, "operating_cash": 10.1e6}, eurusd=1.03)
-    got = {(d["kind"], d["subject"]): d["tag"] for d in diff(prev, cur)}
-    assert got == {("customer", "A"): "ESCALATED", ("customer", "B"): "IMPROVED", ("cusum", "A"): "NEW",
+    d = diff(prev, cur)
+    got = {(x["kind"], x["subject"]): x["tag"] for x in d}
+    assert got == {("customer", "A"): "ESCALATED", ("customer", "B"): "IMPROVED",
                    ("kpi", "dso"): "ESCALATED", ("fx", "EURUSD"): "ESCALATED"}
+    assert [x["subject"] for x in d[:2]] == ["A", "B"]          # customer cards lead, severity first
+    assert (d[0]["from"], d[0]["to"]) == ("80%", "40%")
+
+
+def test_diff_customer_cards():
+    # open-$-weighted p: A = (0.9*1e5 + 0.3*3e5)/4e5 = 45% -> 43%: below P_MOVE, but already in alarm and slipping
+    prev = _snap(scores=[_score("A", 1e5, 0.9), _score("A", 3e5, 0.3)] + [_score(c, 1e5, 0.5) for c in "BCDEF"],
+                 customers=[_tr("A", "alarm"), _tr("B", "alarm"), _tr("G", "watch")])
+    cur = _snap(scores=[_score("A", 1e5, 0.82), _score("A", 3e5, 0.3)] + [_score(c, (i + 1) * 1e5, 0.6)
+                                                                            for i, c in enumerate("BCDEF")],
+                customers=[_tr("A", "alarm"), _tr("B", "improving"), _tr("G", "alarm")])
+    d = [x for x in diff(prev, cur) if x["kind"] == "customer"]
+    assert len(d) == 4                                           # capped
+    assert [(x["subject"], x["tag"]) for x in d[:3]] == [("A", "ESCALATED"), ("B", "IMPROVED"), ("G", "ESCALATED")]
+    assert (d[0]["from"], d[0]["to"]) == ("45%", "43%") and d[2]["from"] is None   # sev 2, then by $ exposure
+    assert d[3]["subject"] == "F"                                # +10pp movers ranked by $ exposure

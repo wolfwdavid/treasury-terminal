@@ -16,7 +16,16 @@ Agent model, picked with `LLM_PROVIDER`:
 - `anthropic`: needs `ANTHROPIC_API_KEY`.
 - `none`: a deterministic rule-based planner that needs no model and no network.
 
-Override the model with `LLM_MODEL`. Run the tests with `uv run pytest -q`.
+Override the model with `LLM_MODEL`. `LLM_MODE` picks how the model is used:
+- `hybrid` (default): the deterministic planner runs the tools and policy checks, then one LLM call writes the explanation. Every $ figure in it must match a tool result, or the planner's own answer is shown instead. About 13 s per question on local Gemma 4.
+- `agentic`: the LLM drives the whole tool loop (up to 6 steps; slower, ~75 s locally).
+
+With Ollama, `OLLAMA_KEEP_ALIVE` (default `30m`) keeps the model loaded, and the app pre-loads it on startup.
+The topbar badge shows provider and mode, e.g. `GEMMA 4 · LOCAL · HYBRID`.
+
+**Demo reset:** the RESET DEMO button (click twice) or `POST /api/reset` clears proposals, the sim ledger and the kill switch, and archives the audit log so a new chain starts.
+
+Run the tests with `uv run pytest -q`.
 
 ## Architecture
 
@@ -57,7 +66,8 @@ The snapshot is the only thing the UI and the agent read. The agent has read too
 | Cash forecast | 13-week receipts from survival-conditional pay times plus a billing run-rate. Monte Carlo has 5,000 paths with a common late-payment shock calibrated from history, gamma-distributed billing noise and correlated FX GBM. Outputs P5/P50/P95 and cash-at-risk |
 | Investing | T-bill ladder sized from the per-week P5 path minus the buffer, longest tenor first; act/360 rates converted to a 365 basis for pickup |
 | Trends | Per-customer CUSUM on market-adjusted days late (h = 5σ), Theil-Sen slopes, rolling on-time rate, DSO/BPDSO/ADD z-scores |
-| Risk | Net FX exposure with parametric 10-day VaR (95/99) from 1-year covariance; variance backtest (forecast made as of ASOF−28d vs actuals, WAPE, bias, waterfall) |
+| Risk | Net FX exposure (open AR vs AP due within 60 days; a 13-week view is also reported) with parametric 10-day VaR (95/99) from 1-year covariance; variance backtest (forecast made as of ASOF−28d vs actuals, WAPE, bias, waterfall) |
+| Doubtful AR | Empirical aging curve, P(paid in next 30d \| unpaid at d days past due), caps overdue P(paid 30d); > 60 days past due is doubtful, forecast recovers it at a constant hazard instead of week 1, collections escalates it to credit hold |
 | Collections | Carry cost = amount × (1 − p) × E[days late \| late] × EFFR/360 |
 
 ## Guardrails

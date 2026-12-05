@@ -74,10 +74,13 @@ def billing_kernel(lam, rho, edges: np.ndarray, issue_ends: np.ndarray | None = 
     return np.diff(F, axis=-1).mean(axis=-2)
 
 
-def deterministic(ledger, ttp, asof, fx: dict, ids=None, horizon_end=None, weeks: int = HORIZON_WEEKS) -> dict:
+def deterministic(ledger, ttp, asof, fx: dict, ids=None, horizon_end=None, weeks: int = HORIZON_WEEKS,
+                  hazard: dict | None = None) -> dict:
     """Expected weekly flows. Returns arrays (length `weeks`) and the inputs the Monte Carlo reuses.
 
     fx: USD per unit for converting invoice / payable currency. horizon_end caps the last edge (backtests).
+    hazard: {invoice_id: constant daily pay hazard} for doubtful invoices; they leave the Weibull and are
+    collected exponentially (recovery over the horizon = 1 - exp(-h * horizon), not ~1 in week 1).
     """
     full, starts = week_edges(asof, weeks)
     edges = full if horizon_end is None else np.minimum(full, horizon_end)
@@ -90,6 +93,8 @@ def deterministic(ledger, ttp, asof, fx: dict, ids=None, horizon_end=None, weeks
     # P(pay in week | unpaid at age a) = [S(a+s) - S(a+e)] / S(a), in log space to stay stable deep in the tail
     logS_a = -(a / lam[:, None]) ** rho[:, None]
     cond = np.exp(-((a + edges[None, :]) / lam[:, None]) ** rho[:, None] - logS_a)
+    haz = ar.invoice_id.map(hazard or {}).to_numpy(float)                       # NaN = Weibull
+    cond = np.where(np.isnan(haz)[:, None], cond, np.exp(-haz[:, None] * edges[None, :]))
     ar_ccy = pd.DataFrame(-np.diff(cond, axis=1) * ar_usd[:, None]).groupby(ar.currency.to_numpy()).sum()
 
     rr = run_rate(ledger["invoices"], asof, fx)
@@ -107,6 +112,6 @@ def deterministic(ledger, ttp, asof, fx: dict, ids=None, horizon_end=None, weeks
 
     receipts_ar, receipts_new = ar_ccy.sum().to_numpy(), new_ccy.sum().to_numpy()
     disb = disb_cat.sum().to_numpy() if len(disb_cat) else np.zeros(weeks)
-    return {"edges": edges, "issue_ends": full[1:], "starts": starts, "ar": ar.assign(usd=ar_usd, lam=lam, rho=rho), "rr": rr,
+    return {"edges": edges, "issue_ends": full[1:], "starts": starts, "ar": ar.assign(usd=ar_usd, lam=lam, rho=rho, haz=haz), "rr": rr,
             "bill_lam": blam, "bill_rho": brho, "receipts_ar": receipts_ar, "receipts_new": receipts_new,
             "receipts": receipts_ar + receipts_new, "disb": disb, "disb_cat": disb_cat}

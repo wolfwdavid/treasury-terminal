@@ -64,6 +64,8 @@ button, input, select { font:inherit; color:inherit; }
 .btn.danger:hover { background:var(--down); color:var(--bg); }
 .btn.gold { border-color:var(--accent); color:var(--accent); }
 .btn.ok { border-color:var(--up); color:var(--up); }
+#reset { opacity:.55; } #reset:hover, #reset.armed { opacity:1; }
+#reset.armed { border-color:var(--warn); color:var(--warn); }
 #kill-banner { background:var(--down); color:#160203; text-align:center; font-weight:600; letter-spacing:.2em; padding:4px; }
 
 /* ticker */

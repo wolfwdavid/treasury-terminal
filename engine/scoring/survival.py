@@ -70,3 +70,32 @@ def fit_ttp(invoices: pd.DataFrame, asof) -> WeibullTTP:
 def p_ontime(ttp: WeibullTTP, terms_days, age_days, customer_ids) -> np.ndarray:
     """Survival-conditional P(paid by terms+grace | unpaid at current age)."""
     return ttp.cond_paid_by(np.asarray(terms_days, float) + GRACE_DAYS, age_days, customer_ids)
+
+
+AGING_EDGES = np.array([0, 31, 61, 91, 121])  # days-past-due buckets [lo, hi): 0-30, 31-60, 61-90, 91-120
+DOUBTFUL_DPD = 60                              # beyond this an open invoice is doubtful (not forecast at ~100%)
+
+
+def aging_curve(invoices: pd.DataFrame, asof, prior=(1.0, 1.0)) -> np.ndarray:
+    """Empirical P(paid within next 30d | unpaid at d days past due) per AGING_EDGES bucket, Beta(prior)-smoothed.
+
+    Uses only what is known at `asof` and only anchors d whose 30-day window has fully elapsed. Every day d in a
+    bucket is pooled; counts are divided by the bucket width so the prior sees roughly one trial per invoice.
+    The per-customer Weibull fits steep shapes, so its hazard explodes past due; this curve keeps aged AR honest.
+    """
+    asof = pd.Timestamp(asof)
+    inv = invoices[invoices.issue_date <= asof]
+    dpd_paid = (inv.paid_date.where(inv.paid_date <= asof) - inv.due_date).dt.days.to_numpy(float)[:, None]  # NaN = open
+    room = (asof - inv.due_date).dt.days.to_numpy()[:, None] - 30
+    out = []
+    for lo, hi in zip(AGING_EDGES[:-1], AGING_EDGES[1:]):
+        d = np.arange(lo, hi)[None, :]
+        risk = (d <= room) & ~(dpd_paid <= d)                        # NaN compares False: still open = at risk
+        n, k = risk.sum() / (hi - lo), (risk & (dpd_paid <= d + 30)).sum() / (hi - lo)
+        out.append((k + prior[0]) / (n + prior[0] + prior[1]))
+    return np.array(out)
+
+
+def aging_p30(curve: np.ndarray, dpd) -> np.ndarray:
+    """Look up the aging curve for each invoice's days past due (clipped to the first/last bucket)."""
+    return curve[np.clip(np.searchsorted(AGING_EDGES, np.asarray(dpd), side="right") - 1, 0, len(curve) - 1)]

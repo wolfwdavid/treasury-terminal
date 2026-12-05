@@ -12,7 +12,7 @@ from engine.scoring.features import FEATURES, build_features, labels
 
 COLS = ["invoice_id", "customer_id", "customer_name", "currency", "amount_usd", "issue_date", "due_date", "age_days",
         "days_to_due", "p_lr", "p_beta", "beta_lo", "beta_hi", "p_surv", "rules_pts", "grade", "rules_fired",
-        "p_ens", "disagreement", "low_confidence", "p_paid_30d", "is_overdue"]
+        "p_ens", "disagreement", "low_confidence", "p_paid_30d", "is_overdue", "doubtful"]
 
 
 @pytest.fixture(scope="module")
@@ -104,3 +104,11 @@ def test_ttp_sf_monotone(book, ledger):
     assert (np.diff(S, axis=1) <= 1e-12).all() and np.allclose(S[:, 0], 1)
     lam, rho = ttp.params(ids)
     assert lam.shape == rho.shape == (len(ids),) and (lam > 0).all() and (rho > 0).all()
+
+
+def test_overdue_p30_capped_by_aging_curve(book):
+    s, m, _ = book
+    assert set(m["aging_p30"]) == {"0-30", "31-60", "61-90", "91-120"}
+    assert (s.doubtful == (s.days_to_due < -60)).all() and s.doubtful.any()
+    assert (s[s.is_overdue].p_paid_30d < 0.99).all()           # Weibull alone said ~1.000 for every overdue row
+    assert (s[s.doubtful].p_paid_30d < 0.2).all()

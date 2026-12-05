@@ -145,6 +145,12 @@ def test_fx_var(world):
     r = fx_risk(ledger, scores, market)
     assert r["var99"] > r["var95"] > 0
     assert {e["ccy"] for e in r["exposure"]} == {"EUR", "GBP", "JPY"}
+    # horizon match: AP counted only if due in (asof, asof+match_days], a subset of the 13w window
+    pay, t0 = ledger["payables"], pd.Timestamp(ASOF)
+    eur_ap = pay[(pay.currency == "EUR") & (pay.due_date > t0) & (pay.due_date <= t0 + pd.Timedelta(days=r["match_days"]))]
+    eur = next(e for e in r["exposure"] if e["ccy"] == "EUR")
+    assert eur["ap_usd"] == pytest.approx(eur_ap.amount.sum() * market["fx_spot"]["EUR"])
+    assert all(e["ap_usd"] <= e["ap_13w_usd"] + 1e-6 and e["net_usd"] == e["ar_usd"] - e["ap_usd"] for e in r["exposure"])
     for e in r["exposure"]:
         assert e["net_usd"] == pytest.approx(e["ar_usd"] - e["ap_usd"]) and e["vol_ann"] > 0
 
@@ -160,3 +166,15 @@ def test_collections_carry(world):
     for x in rows:  # overdue past grace: certain to be late; otherwise 1 - P(on-time)
         assert x["p_late"] == (1.0 if x["days_overdue"] > 3 else pytest.approx(1 - x["p_ens"]))
     assert all(x["exp_days_late"] >= x["days_overdue"] for x in rows)
+    # doubtful rows carry the aging-capped P(paid 30d), so the agent never quotes p_ens for a 60+ dpd invoice
+    assert all(x["p_paid_30d"] < 0.2 for x in rows if x["action"] == "escalate_credit_hold")
+
+
+def test_doubtful_hazard_spreads_recovery(world):
+    ledger, market, ttp, scores, fc = world
+    inv, h = scores.invoice_id.iloc[0], 0.002
+    det = deterministic(ledger, ttp, ASOF, market["fx_spot"], ids=[inv], hazard={inv: h})
+    assert det["receipts_ar"].sum() == pytest.approx(det["ar"].usd.iloc[0] * (1 - np.exp(-h * det["edges"][-1])))
+    old = scores.days_to_due < -30
+    fc2 = forecast_13w(ledger, scores.assign(doubtful=False, p_paid_30d=0.05), ttp, market, n_paths=2000)
+    assert old.any() and fc2["weeks"][0]["receipts"] < fc["weeks"][0]["receipts"] and fc2["mc_p50_gap"] < 0.03

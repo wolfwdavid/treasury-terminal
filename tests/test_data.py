@@ -68,12 +68,12 @@ def test_open_invoices_and_asof(ledger):
 
 
 def test_cash_story(ledger):
-    """idle cash ~ $5-7M; history ends at opening_cash and never goes negative; big outflows in weeks 5-8."""
+    """idle cash ~ $7-9M; history ends at opening_cash and never goes negative; big outflows in weeks 5-8."""
     pay, asof = ledger["payables"], pd.Timestamp(ASOF)
     week = ((pay.due_date - (asof + pd.Timedelta(days=3))).dt.days // 7 + 1).clip(lower=1)
     fwd = pay[(pay.due_date > asof) & (week <= 13)]
     buffer = 2 * fwd.amount_usd.sum() / 13
-    assert 5e6 <= ledger["opening_cash"] - buffer <= 7e6
+    assert 7e6 <= ledger["opening_cash"] - buffer <= 9e6
     hist = ledger["cash_history"]
     assert hist.balance_usd.iloc[-1] == pytest.approx(ledger["opening_cash"])
     assert hist.balance_usd.min() > 0

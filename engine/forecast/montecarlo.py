@@ -63,6 +63,8 @@ def simulate(det: dict, market, opening_cash: float, shock_sd: float, n_paths: i
         rho, a = ar.rho.to_numpy()[None, :], ar.age.to_numpy()[None, :]
         u = rng.random(lam.shape)
         t = lam * ((a / lam) ** rho - np.log(u)) ** (1 / rho)
+        h = ar.haz.to_numpy()[None, :] / shock[:, None]                 # doubtful: exponential, same common shock
+        t = np.where(np.isnan(h), t, a - np.log(u) / h)
         wk = bucket(t - a, edges)
         for c in ar.currency.unique():
             m = (ar.currency == c).to_numpy()
@@ -106,7 +108,13 @@ def forecast_13w(ledger, scores, ttp, market, asof=ASOF, n_paths: int = 5000, po
     """
     policy = load_policy(policy)
     ids = scores.invoice_id if scores is not None else None
-    det = deterministic(ledger, ttp, asof, market["fx_spot"], ids=ids, weeks=HORIZON_WEEKS)
+    haz = None
+    if scores is not None and "doubtful" in scores:
+        # doubtful (>60 dpd) and anything past the first 30-dpd aging bucket, where history says recovery is rare:
+        # constant hazard from its empirical 30d recovery instead of the Weibull's ~100% in week 1
+        d = scores[scores.doubtful | (scores.days_to_due < -30)]
+        haz = dict(zip(d.invoice_id, -np.log1p(-d.p_paid_30d.clip(upper=1 - 1e-9)) / 30))
+    det = deterministic(ledger, ttp, asof, market["fx_spot"], ids=ids, weeks=HORIZON_WEEKS, hazard=haz)
     opening = float(ledger["opening_cash"])
     end_det = opening + np.cumsum(det["receipts"] - det["disb"])
     shock_sd = calibrate_shock(ledger["invoices"], asof) if shock_sd is None else shock_sd

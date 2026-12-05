@@ -193,7 +193,7 @@ Shape of the engine:
   - Each customer has hidden traits: average days late μ_c (drawn from a Gamma distribution), noise σ_c, dispute rate, and a credit limit.
   - Days late = max(−5, μ_c + σ_c·ε + quarter-end bump + macro shock).
   - **Planted stories for the trend detector:**
-    - Customer "Halcyon Retail" slips by +1.5 days per invoice starting in month 18.
+    - Customer "Halcyon Retail" slips by +0.6 days per invoice starting in month 16.
     - One large customer improves.
     - One JPY customer is volatile.
   - Unpaid invoices are kept open (censored) as of today.

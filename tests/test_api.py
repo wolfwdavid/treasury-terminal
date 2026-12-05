@@ -11,6 +11,7 @@ from app.main import app
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("TT_OUT_DIR", str(tmp_path))
     monkeypatch.setenv("LLM_PROVIDER", "none")
+    monkeypatch.delenv("LLM_MODE", raising=False)
     proposals.STATE["killed"] = False
     tools._CTX.clear()
     with TestClient(app) as c:
@@ -23,6 +24,7 @@ def test_read_routes(client):
         assert client.get(r).status_code == 200, r
     assert client.get("/api/snapshot").json()["forecast"]["weeks"]
     assert client.get("/api/health").json()["provider"] == "none"
+    assert client.get("/api/health").json()["mode"] == "rules"
 
 
 def test_agent_approve_flow(client):
@@ -43,6 +45,19 @@ def test_kill_switch(client):
     assert client.post("/api/kill").status_code == 200
     pid = r["proposal_ids"][-1]
     assert client.post(f"/api/proposals/{pid}/approve", json={"approver": "CFO"}).status_code == 423
+
+
+def test_reset_clears_demo_state(client, tmp_path):
+    r = client.post("/api/agent", json={"message": "invest all idle cash"}).json()
+    tools.propose_tbill_ladder(amount=150_000, tenors=["4w"])  # auto-executes -> sim ledger row
+    client.post("/api/kill")
+    assert (tmp_path / "sim_ledger.jsonl").exists() and r["proposal_ids"]
+    out = client.post("/api/reset").json()
+    assert out["ok"] and (tmp_path / out["archived_audit"]).exists()
+    assert client.get("/api/proposals").json() == [] and client.get("/api/health").json()["killed"] is False
+    assert not (tmp_path / "sim_ledger.jsonl").exists() and not (tmp_path / "proposals.json").exists()
+    assert client.get("/api/audit/verify").json() == {"ok": True, "first_bad_seq": None, "n": 1}
+    assert client.post("/api/agent", json={"message": "invest all idle cash"}).json()["proposal_ids"]
 
 
 def test_recompute_route(client):

@@ -96,6 +96,10 @@ def score_open_book(ledger: Ledger, asof=ASOF):
     cids = o.customer_id.to_numpy()
     is_overdue = (o.due_date + pd.Timedelta(days=GRACE_DAYS) < asof).to_numpy()
     p30 = ttp.cond_paid_by(a + 30, a, cids)
+    # Overdue: the Weibull hazard explodes past due (p30 ~ 1 at any age), so cap it by the empirical aging curve
+    dpd = (asof - o.due_date).dt.days.to_numpy()
+    aging = survival.aging_curve(inv, asof)
+    p30 = np.where(is_overdue, np.minimum(p30, survival.aging_p30(aging, dpd)), p30)
     p_ens, dis = _blend(S, w)
     # Overdue: on-time is impossible, so survival reports P(paid within 30d | unpaid now). p_ens stays the
     # payer-reliability blend of the three history models so it ranks every row on one scale.
@@ -118,9 +122,10 @@ def score_open_book(ledger: Ledger, asof=ASOF):
         "p_lr": S.lr, "p_beta": S.beta, "beta_lo": lo, "beta_hi": hi, "p_surv": S.surv,
         "rules_pts": pts, "grade": grade(pts), "rules_fired": fired,
         "p_ens": p_ens, "disagreement": dis, "low_confidence": low,
-        "p_paid_30d": p30, "is_overdue": is_overdue,
+        "p_paid_30d": p30, "is_overdue": is_overdue, "doubtful": dpd > survival.DOUBTFUL_DPD,
     }).sort_values("amount_usd", ascending=False).reset_index(drop=True)
-    metrics.update(low_conf_threshold=thr, low_conf_ar_share=float(usd[low].sum() / usd.sum()))
+    metrics.update(low_conf_threshold=thr, low_conf_ar_share=float(usd[low].sum() / usd.sum()),
+                   aging_p30=dict(zip(["0-30", "31-60", "61-90", "91-120"], map(float, aging))))
     return scores, metrics, ttp
 
 

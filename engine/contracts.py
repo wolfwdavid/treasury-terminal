@@ -100,8 +100,10 @@ class Snapshot(TypedDict):
     variance: dict[str, Any]
     # {weeks:[{week_start, forecast, actual, variance, pct}], by_category:[{category, forecast, actual, variance}],
     #  wape, bias, waterfall:[{label, value}]}
-    scores: list[dict[str, Any]]          # rows of the scores DataFrame (dates as str), sorted by amount_usd desc
-    model_metrics: dict[str, Any]         # {lr:{auc,brier}, beta:{...}, surv:{...}, rules:{...}, ens:{...}, weights:{lr,beta,surv,rules}, n_holdout}
+    scores: list[dict[str, Any]]          # rows of the scores DataFrame (dates as str), sorted by amount_usd desc;
+    #  p_paid_30d is min(Weibull, empirical aging curve) when overdue; doubtful = > 60 days past due
+    model_metrics: dict[str, Any]         # {lr:{auc,brier}, beta:{...}, surv:{...}, rules:{...}, ens:{...}, weights:{lr,beta,surv,rules}, n_holdout,
+    #  aging_p30:{"0-30","31-60","61-90","91-120": P(paid next 30d | unpaid at that dpd)}}
     trends: dict[str, Any]
     # {customers:[{customer_id, name, status:"alarm|watch|ok|improving", alarm_idx, slope, cusum:[...], days_late:[...],
     #              ontime_roll:[...], lead_invoices (int|None: invoices between CUSUM alarm and on-time rate < 50%)}],
@@ -110,10 +112,13 @@ class Snapshot(TypedDict):
     # {legs:[{tenor:"13w", weeks:13, amount (cash invested), face, bdr, cey, price, maturity}],
     #  total, buffer, pickup_usd, deposit_rate, p_breach (fraction of MC paths dipping below buffer with ladder locked)}
     fx: dict[str, Any]
-    # {exposure:[{ccy, ar_usd, ap_usd, net_usd, vol_ann}], var95, var99, horizon_days:10}
-    collections: list[dict[str, Any]]     # [{invoice_id, customer_name, amount_usd, p_ens, days_overdue, carry_cost, action}]
+    # {exposure:[{ccy, ar_usd, ap_usd (AP due within match_days), net_usd, vol_ann, ap_13w_usd, net_13w_usd}],
+    #  var95, var99 (on net_usd), horizon_days:10 (VaR holding period), match_days:60}
+    collections: list[dict[str, Any]]     # [{invoice_id, customer_name, amount_usd, p_ens, p_paid_30d, p_late, days_overdue,
+    #  exp_days_late, carry_cost, action:"draft_dunning_email|escalate_credit_hold"}]
     alerts: list[dict[str, Any]]          # [{tier, code, title, detail, evidence}]
-    delta: list[dict[str, Any]]           # [{kind, subject, from, to, tag:"ESCALATED|IMPROVED|NEW", severity}]
+    delta: list[dict[str, Any]]           # [{kind, subject, from, to, tag:"ESCALATED|IMPROVED", severity}];
+    #  kind "customer" cards: from/to are "39%" strings (from may be None), plus exposure_usd, detail
     policy: dict[str, Any]                # copy of policy.json
 
 

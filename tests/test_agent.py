@@ -14,6 +14,7 @@ FIX = json.loads(tools.FIXTURE.read_text(encoding="utf-8"))
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv("TT_OUT_DIR", str(tmp_path))
     monkeypatch.setenv("LLM_PROVIDER", "none")
+    monkeypatch.delenv("LLM_MODE", raising=False)
     proposals.STATE["killed"] = False
     tools.set_snapshot(copy.deepcopy(FIX))
     yield
@@ -109,6 +110,7 @@ def test_other_intents(msg, tool):
 
 def test_llm_failure_falls_back_to_rules(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    monkeypatch.setenv("LLM_MODE", "agentic")
     monkeypatch.setattr(llm, "complete_json", lambda *a, **k: (_ for _ in ()).throw(ValueError("bad json")))
     steps = _run("invest all idle cash")
     assert "falling back" in steps[0]["thought"]
@@ -117,6 +119,7 @@ def test_llm_failure_falls_back_to_rules(monkeypatch):
 
 def test_llm_blocked_feedback(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    monkeypatch.setenv("LLM_MODE", "agentic")
     replies = iter([{"thought": "", "tool": "propose_tbill_ladder", "args_json": '{"amount": 6100000}', "answer": None},
                     {"thought": "", "tool": "propose_tbill_ladder", "args_json": "{}", "answer": None},
                     {"thought": "", "tool": None, "args_json": "{}", "answer": "done"}])
@@ -125,6 +128,54 @@ def test_llm_blocked_feedback(monkeypatch):
     steps = _run("invest all")
     assert "POLICY BLOCKED" in seen[1]
     assert [s["result"]["status"] for s in steps if s["tool"]] == ["BLOCKED", "PENDING_APPROVAL"]
+
+
+def _fake_llm(monkeypatch, reply):
+    calls = []
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    monkeypatch.setattr(llm, "complete_json", lambda s, m, *a: (calls.append(m[-1]["content"]), reply(m[-1]["content"]))[1])
+    return calls
+
+
+def test_hybrid_planner_runs_tools_and_llm_explains(monkeypatch):
+    assert llm.mode() == "rules"
+    calls = _fake_llm(monkeypatch, lambda prompt: {"answer": "Blocked; revised ladder " +
+                                                   prompt.split("Revised ladder: ")[1].split(",")[0]})
+    assert llm.mode() == "hybrid"
+    steps = _run("Invest all idle cash")
+    statuses = [s["result"]["status"] for s in steps if s["tool"] == "propose_tbill_ladder"]
+    assert statuses == ["BLOCKED", "PENDING_APPROVAL"] and len(calls) == 1  # one LLM call, after the tools
+    assert all(s["provider"] == "rules" for s in steps if s["tool"])
+    final = steps[-1]
+    assert final["final"] and final["provider"] == "ollama" and final["answer"].startswith("Blocked; revised ladder")
+    assert "$" in final["answer"] and len(final["proposal_ids"]) == 2
+
+
+def test_hybrid_rejects_invented_figures(monkeypatch):
+    _fake_llm(monkeypatch, lambda _: {"answer": "Invest $99.99M now for a $1,234,567 pickup."})
+    final = _run("Invest all idle cash")[-1]
+    assert final["provider"] == "rules" and "BLOCKED" in final["answer"]
+    assert final["answer"].endswith("[template answer: LLM explanation failed verification]")
+    assert "$99.99M" in final["thought"]
+
+
+def test_hybrid_llm_error_uses_template(monkeypatch):
+    _fake_llm(monkeypatch, lambda _: (_ for _ in ()).throw(ValueError("bad json")))
+    final = _run("fx exposure")[-1]
+    assert final["final"] and "VaR95" in final["answer"] and "ValueError" in final["thought"]
+
+
+def test_hybrid_free_form_falls_back_to_capped_agentic(monkeypatch):
+    calls = _fake_llm(monkeypatch, lambda _: {"thought": "", "tool": "get_cash_position", "args_json": "{}", "answer": None})
+    steps = _run("hi there")
+    assert len(calls) == loop.HYBRID_FALLBACK_STEPS and [s["tool"] for s in steps[:-1]] == ["get_cash_position"] * 3
+    assert steps[-1]["final"] and "step limit" in steps[-1]["answer"]
+
+
+def test_ungrounded_figures():
+    src = '{"total": 6100000.0, "pickup_usd": 12345.4} Revised ladder $2.50M'
+    assert loop.ungrounded_figures("Total $6.10M ($6.1 million), pickup $12,345, ladder $2.5M", src) == []
+    assert loop.ungrounded_figures("Total $6.3M and $12,000", src) == ["$6.3M", "$12,000"]
 
 
 @pytest.mark.skipif(not os.getenv("LIVE_LLM"), reason="set LIVE_LLM=1 (and LLM_PROVIDER/keys) for a live provider call")

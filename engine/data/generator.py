@@ -15,7 +15,7 @@ FX_HIST = {"USD": 1.0, "EUR": 1.08, "GBP": 1.27, "JPY": 0.0067}
 CCY_SHARE = {"USD": 0.70, "EUR": 0.15, "GBP": 0.10, "JPY": 0.05}
 TARGET_INVOICES = 3500       # includes a 90-day warm-up before the window so AR starts at steady state
 WARMUP_DAYS = 90
-IDLE_TARGET_USD = 6_000_000      # opening_cash = 2-week buffer + this (story: "invest all idle cash" gets blocked)
+IDLE_TARGET_USD = 8_000_000      # opening_cash = 2-week buffer + this (story: "invest all idle cash" gets blocked)
 BUFFER_WEEKS = 2
 SURPLUS_WEEKLY = 50_000      # steady-state operating surplus so history drifts gently upward
 
@@ -122,7 +122,7 @@ def generate(seed: int = SEED, asof: str = ASOF, n_customers: int = 40, months: 
         late = np.maximum(-5, mu_late[i] + sigma_late[i] * rng.standard_normal(m) + 3 * qend.to_numpy() + macro[mon])
         late += 15 * disputed
         if i == HALCYON:
-            late += 1.5 * np.cumsum(mon >= 18) * (mon >= 18)
+            late += 0.6 * np.cumsum(mon >= 16) * (mon >= 16)  # gentle ramp from month 16: CUSUM leads the on-time collapse by 7+ invoices
         if i == NORTHWIND:
             late = np.maximum(-5, late - np.minimum(10, 0.5 * np.cumsum(mon >= 15) * (mon >= 15)))
         paid = due + pd.to_timedelta(np.round(late), unit="D")

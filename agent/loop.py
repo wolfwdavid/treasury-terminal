@@ -1,5 +1,7 @@
 """Agent loop: run(message, run_id) yields steps (max 6). One loop for every LLM provider; the rule-based
-planner (LLM_PROVIDER=none, or after two LLM failures) drives the same tools and policy engine."""
+planner (LLM_PROVIDER=none, or after two LLM failures) drives the same tools and policy engine.
+LLM_MODE=hybrid (default): the planner runs tools + policy and one LLM call writes the explanation; questions the
+planner cannot map go to the agentic loop capped at HYBRID_FALLBACK_STEPS."""
 from __future__ import annotations
 
 import json
@@ -9,6 +11,10 @@ import uuid
 from agent import audit, llm, tools
 
 MAX_STEPS = 6
+HYBRID_FALLBACK_STEPS = 3
+INTENTS = {"invest": r"invest|idle|ladder|t-?bill|park|yield", "collect": r"collect|overdue|dunning|chase|remind",
+           "slip": r"slip|drift|late|trend", "fx": r"\bfx\b|hedge|currenc|euro|\bvar\b",
+           "forecast": r"forecast|runway|buffer|cash ?flow|week"}
 
 SYSTEM = f"""You are Treasury Terminal, a cash and risk agent for a corporate treasury team.
 Work in steps. Each reply is one JSON object: {{"thought": str, "tool": str|null, "args_json": str, "answer": str|null}}.
@@ -43,7 +49,7 @@ def rule_plan(message: str):
     """Generator: yields {thought, tool, args, answer}; receives each tool result via send()."""
     q = message.lower()
     customers = tools._find_customer(q)
-    if re.search(r"invest|idle|ladder|t-?bill|park|yield", q):
+    if re.search(INTENTS["invest"], q):
         kpis = yield {"thought": "Check the operating balance, buffer and idle cash.", "tool": "get_cash_position", "args": {}}
         fc = yield {"thought": "Check the 13-week P5 path against the buffer.", "tool": "get_forecast", "args": {}}
         yield {"thought": "Get live T-bill rates and source freshness.", "tool": "get_market_rates", "args": {}}
@@ -68,7 +74,7 @@ def rule_plan(message: str):
                f"Revised ladder: {_legs(second)} = {_m(second['params']['total'])}, est. pickup "
                f"${second['params']['pickup_usd']:,.0f} vs the deposit rate. Status: {_status_line(second)} "
                f"(proposal {second['proposal_id']})."}
-    elif re.search(r"collect|overdue|dunning|chase|remind", q):
+    elif re.search(INTENTS["collect"], q):
         col = tools.snapshot().get("collections", [])
         sc = yield {"thought": "Pull payment scores for open invoices.", "tool": "get_invoice_scores", "args": {}}
         if not col:
@@ -93,7 +99,10 @@ def rule_plan(message: str):
         top = col[0]
         yield {"thought": "Summarise.", "answer":
                f"{len(col)} invoices in the collections queue ({sum(c['days_overdue'] > 0 for c in col)} overdue); largest carry cost is {top['customer_name']} {top['invoice_id']} "
-               f"(${top['amount_usd']:,.0f}, {top['days_overdue']}d overdue, P(pay) {top['p_ens']:.0%}). " +
+               f"(${top['amount_usd']:,.0f}, {top['days_overdue']}d overdue, " +
+               (f"P(paid within 30d) {top.get('p_paid_30d', top['p_ens']):.0%}"
+                + (", doubtful: escalate to credit hold" if top.get("action") == "escalate_credit_hold" else "")
+                if top["days_overdue"] > 0 else f"P(pay) {top['p_ens']:.0%}") + "). " +
                " ".join(f"Proposal {r['proposal_id']}: {r['rationale']} -> {_status_line(r)}." for r in res)}
     elif customers:
         tr = yield {"thought": "Look at this customer's payment drift.", "tool": "get_trends", "args": {"customer": customers[0]}}
@@ -112,18 +121,18 @@ def rule_plan(message: str):
             parts.append(f"{r['invoice_id']} ${r['amount_usd']:,.0f} P(pay) {r['p_ens']:.0%} grade {r['grade']}"
                          + (f" rules: {', '.join(r['rules_fired'])}" if r["rules_fired"] else ""))
         yield {"thought": "Explain.", "answer": "; ".join(parts) + "."}
-    elif re.search(r"slip|drift|late|trend", q):
+    elif re.search(INTENTS["slip"], q):
         tr = yield {"thought": "Scan every customer's payment trend (CUSUM + Theil-Sen).", "tool": "get_trends", "args": {}}
         bad = [c for c in tr["customers"] if c["status"] in ("alarm", "watch")]
         yield {"thought": "Summarise.", "answer": ("Slipping: " + "; ".join(
             f"{c['name']} {c['status'].upper()} (days-late slope {c.get('slope') or 0:+.1f}/invoice)" for c in bad) + "."
             if bad else "No customer shows a CUSUM alarm or watch flag.")}
-    elif re.search(r"\bfx\b|hedge|currenc|euro|\bvar\b", q):
+    elif re.search(INTENTS["fx"], q):
         fx = yield {"thought": "Pull FX exposure and VaR.", "tool": "get_fx_risk", "args": {}}
         exp = "; ".join(f"{e['ccy']} net {_m(e['net_usd'])}" for e in fx["exposure"])
         yield {"thought": "Summarise.", "answer": f"FX exposure: {exp}. {fx['horizon_days']}-day VaR95 {_m(fx['var95'])}, "
                f"VaR99 {_m(fx['var99'])}. Hedge proposals are out of scope for the agent today."}
-    elif re.search(r"forecast|runway|buffer|cash ?flow|week", q):
+    elif re.search(INTENTS["forecast"], q):
         fc = yield {"thought": "Pull the 13-week forecast.", "tool": "get_forecast", "args": {}}
         w = next(x for x in fc["weeks"] if x["week"] == fc["min_week"])
         yield {"thought": "Summarise.", "answer": f"Opening cash {_m(fc['opening_cash'])}. The P5 path is lowest in week "
@@ -135,6 +144,67 @@ def rule_plan(message: str):
                f"idle {_m(k['idle_cash'])} at the {tools.policy()['deposit_rate']:.2%} deposit rate (the recommended "
                f"{_m(k['investable'])} ladder yields {k['blended_yield']:.2f}%). Cash-at-risk {_m(k['cash_at_risk'])}, "
                f"DSO {k['dso']:.1f}. Ask me to invest idle cash, chase overdue invoices, or explain a customer."}
+
+
+def planner_handles(message: str) -> bool:
+    """True when rule_plan maps the question to a specific intent (not the generic cash-position fallback)."""
+    q = message.lower()
+    return bool(tools._find_customer(q)) or any(re.search(p, q) for p in INTENTS.values())
+
+
+# ------------------------------------------------------------------ hybrid explainer
+EXPLAIN_SYSTEM = """You are Treasury Terminal, explaining results to a corporate treasurer.
+You get the question, the policy results, and a verified draft answer. Rewrite the draft as a short, clear explanation
+(at most 90 words, plain prose). Cite the key numbers exactly as written in the draft or tool results; never invent,
+round differently, or compute new dollar figures. Keep proposal ids and statuses. Reply as JSON {"answer": str}."""
+EXPLAIN_SCHEMA = {"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"],
+                  "additionalProperties": False}
+_USD = re.compile(r"\$\s?(\d[\d,]*(?:\.\d+)?)\s*(k|m|b|thousand|million|billion)?\b", re.I)
+_SCALE = {"k": 1e3, "thousand": 1e3, "m": 1e6, "million": 1e6, "b": 1e9, "billion": 1e9}
+
+
+def _usd_figures(text: str) -> list[tuple[str, float, float]]:
+    """[(as written, value, rounding tolerance)] for every $ figure in text."""
+    out = []
+    for m in _USD.finditer(text):
+        digits, unit = m.group(1).replace(",", ""), _SCALE.get((m.group(2) or "").lower(), 1.0)
+        dec = len(digits.split(".")[1]) if "." in digits else 0
+        out.append((m.group(0).strip(), float(digits) * unit, 0.5 * 10 ** -dec * unit + 0.01))
+    return out
+
+
+def ungrounded_figures(text: str, sources: str) -> list[str]:
+    """$ figures in text that match no number in sources (raw tool JSON + the template's own $ figures)."""
+    known = [abs(float(x)) for x in re.findall(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?", re.sub(r"(?<=\d),(?=\d{3})", "", sources))]
+    known += [v for _, v, _ in _usd_figures(sources)]
+    return [s for s, v, tol in _usd_figures(text) if not any(abs(v - k) <= tol for k in known)]
+
+
+def _explain(message: str, steps: list[dict], template: str) -> tuple[str, str, str]:
+    """One LLM call -> (thought, answer, provider). Falls back to the template if the call fails or invents figures."""
+    prov = llm.provider()
+    # Raw tool JSON costs ~25s of local prefill; the template already carries the figures, so send policy outcomes only.
+    facts = "\n".join(
+        f"{s['tool']} -> {r['proposal_id']} {r['status']}: " + ("; ".join(f"FAILED {c['name']} ({c['detail']})"
+                                                                for c in r.get("failed_checks", [])) or "all checks pass")
+        for s in steps if isinstance(r := s["result"], dict) and "proposal_id" in r) or "(read-only tools, no proposals)"
+    try:
+        out = llm.complete_json(EXPLAIN_SYSTEM, [{"role": "user", "content":
+                                f"Question: {message}\nTools called: {', '.join(s['tool'] for s in steps)}\n"
+                                f"Policy results:\n{facts}\nVerified draft answer:\n{template}"}],
+                                EXPLAIN_SCHEMA)
+        text = str(out.get("answer") or "").strip()
+        why = "empty answer" if not text else ""
+    except Exception as e:
+        text, why = "", f"{type(e).__name__}: {str(e)[:120]}"
+    if text and not why:
+        bad = ungrounded_figures(text, "\n".join(json.dumps(s["result"], default=str) for s in steps) + "\n" + template)
+        if not bad:
+            return "Explanation written by the LLM from the tool results; every $ figure checked against them.", text, prov
+        why = "figures not in tool results: " + ", ".join(bad[:5])
+    audit.append("agent", "tool_result", {"explainer": "template", "reason": why})
+    return (f"LLM explanation rejected ({why}); using the deterministic template answer.",
+            template + " [template answer: LLM explanation failed verification]", "rules")
 
 
 # ------------------------------------------------------------------ loop
@@ -160,14 +230,23 @@ def _final(run_id, i, provider, thought, answer, proposal_ids):
             "result": None, "answer": answer, "final": True, "proposal_ids": list(proposal_ids)}
 
 
-def _run_rules(message, run_id, start, proposal_ids):
+def _run_rules(message, run_id, start, proposal_ids, explain=False):
     plan = rule_plan(message)
     s = next(plan)
+    done = []
     for i in range(start, start + MAX_STEPS):
         if s.get("answer") is not None:
-            yield _final(run_id, i, "rules", s["thought"], s["answer"], proposal_ids)
+            thought, answer, prov = s["thought"], s["answer"], "rules"
+            if explain:  # planner steps are already streamed; show the UI the LLM is now writing
+                yield {"run_id": run_id, "step": i, "provider": llm.provider(), "thought":
+                       f"Planner done; {llm.model()} is writing the explanation from these results.",
+                       "tool": None, "args": {}, "result": None, "answer": None, "final": False}
+                thought, answer, prov = _explain(message, done, answer)
+                i += 1
+            yield _final(run_id, i, prov, thought, answer, proposal_ids)
             return
         step, result = _tool_step(run_id, i, "rules", s["thought"], s["tool"], s["args"], proposal_ids)
+        done.append(step)
         yield step
         s = plan.send(result)
 
@@ -180,9 +259,14 @@ def run(message: str, run_id: str | None = None):
     if prov == "none":
         yield from _run_rules(message, run_id, 0, proposal_ids)
         return
+    hybrid = llm.mode() == "hybrid"
+    if hybrid and planner_handles(message):
+        yield from _run_rules(message, run_id, 0, proposal_ids, explain=True)
+        return
+    max_steps = HYBRID_FALLBACK_STEPS if hybrid else MAX_STEPS
     msgs = [{"role": "user", "content": message}]
-    for i in range(MAX_STEPS):
-        if i == MAX_STEPS - 1:
+    for i in range(max_steps):
+        if i == max_steps - 1:
             msgs[-1]["content"] += "\nThis is your last step: set tool to null and give the final answer now."
         out, err = None, None
         for _ in range(2):
@@ -218,5 +302,5 @@ def run(message: str, run_id: str | None = None):
                     "; ".join(f"{c['name']}: {c['detail']}" for c in result["failed_checks"]) +
                     "\nRevise the proposal (or call propose_tbill_ladder() with no amount) and explain the block.")
         msgs.append({"role": "user", "content": f"TOOL_RESULT {tool}: {_compact(result)}{note}"})
-    yield _final(run_id, MAX_STEPS, prov, "Step limit reached.",
+    yield _final(run_id, max_steps, prov, "Step limit reached.",
                  "I reached the step limit before finishing; see the trace above for what I found.", proposal_ids)

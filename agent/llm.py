@@ -1,5 +1,6 @@
 """LLM providers behind one call: complete_json(system, messages, schema) -> dict.
-LLM_PROVIDER = ollama (default) | gemini | anthropic | none. Plain REST via httpx; no vendor SDKs."""
+LLM_PROVIDER = ollama (default) | gemini | anthropic | none. Plain REST via httpx; no vendor SDKs.
+LLM_MODE = hybrid (default: rule planner runs the tools, one LLM call explains) | agentic (LLM drives the loop)."""
 from __future__ import annotations
 
 import json
@@ -33,6 +34,16 @@ def model() -> str:
     return os.getenv("LLM_MODEL") or DEFAULT_MODELS.get(provider(), "")
 
 
+def mode() -> str:
+    if provider() == "none":
+        return "rules"
+    m = os.getenv("LLM_MODE", "hybrid").strip().lower()
+    return m if m in ("agentic", "hybrid") else "hybrid"
+
+
+KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "30m")
+
+
 def ollama_url() -> str:
     return os.getenv("OLLAMA_URL", "http://localhost:11434").rstrip("/")
 
@@ -44,10 +55,18 @@ def ollama_reachable() -> bool:
         return False
 
 
+def warm() -> None:
+    """Load the Ollama model into memory (empty prompt = load only) so the first demo call is not cold."""
+    try:
+        httpx.post(ollama_url() + "/api/generate", timeout=180, json={"model": model(), "prompt": "", "keep_alive": KEEP_ALIVE})
+    except httpx.HTTPError:
+        pass
+
+
 def _ollama(system, messages, schema) -> str:
     r = httpx.post(ollama_url() + "/api/chat", timeout=120, json={
         "model": model(), "messages": [{"role": "system", "content": system}, *messages], "stream": False,
-        "think": False, "format": schema, "options": {"temperature": 0.2}})
+        "think": False, "format": schema, "options": {"temperature": 0.2}, "keep_alive": KEEP_ALIVE})
     r.raise_for_status()
     return r.json()["message"]["content"]
 

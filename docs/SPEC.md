@@ -131,7 +131,7 @@ def generate(seed=42, asof="2026-12-04", n_customers=40, months=24) -> Ledger
   - Disputed invoices get +15 days.
   - Billing is weekly with Poisson counts per customer.
 - **Planted stories (seed-fixed; tests assert them):**
-  1. Halcyon Retail drifts +1.5 days late per invoice from month 18.
+  1. Halcyon Retail drifts +0.6 days late per invoice from month 16.
   2. Northwind Logistics, a large customer, improves by −0.5 d/invoice from month 15.
   3. Kaito Trading KK (JPY) has sigma 3× the median.
   4. Two thin-history customers (fewer than 4 invoices) exercise Bayesian shrinkage.

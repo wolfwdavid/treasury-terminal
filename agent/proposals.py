@@ -112,3 +112,14 @@ def reject(pid: str, approver: str) -> dict:
 def kill() -> None:
     STATE["killed"] = True
     audit.append("user", "policy", {"kill_switch": True})
+
+
+def reset() -> dict:
+    """Demo reset: drop proposals + sim ledger, release the kill switch, archive the audit log and start a new chain."""
+    with _lock:
+        STATE["killed"] = False
+        for f in (_file(), audit.out_dir() / "sim_ledger.jsonl"):
+            f.unlink(missing_ok=True)
+        archived = audit.archive()
+        audit.append("user", "policy", {"demo_reset": True, "archived_audit": archived})
+        return {"ok": True, "archived_audit": archived}

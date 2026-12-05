@@ -1,5 +1,5 @@
 """Collections priority (SPEC 4i, CRITIQUE c6/c11): carry = amt * P(late) * E[days late | late] * EFFR/360,
-P(late) = 1 - p_ens before due+grace, 1 once past it."""
+P(late) = 1 - p_ens before due+grace, 1 once past it (and always for doubtful, >60 dpd)."""
 from __future__ import annotations
 
 import numpy as np
@@ -26,9 +26,10 @@ def collections(scores: pd.DataFrame, market, top: int = 10, ttp=None) -> list[d
     # shortcut: without a TTP model, use days already overdue (+grace) as the expected lateness; pass ttp when available
     late = expected_days_late(s, ttp) if ttp is not None else s.days_overdue + GRACE_DAYS
     s["exp_days_late"] = late
-    s["p_late"] = np.where(s.days_overdue > GRACE_DAYS, 1.0, 1 - s.p_ens)  # past due+grace: lateness is certain
+    s["doubtful"] = s["doubtful"].astype(bool) if "doubtful" in s else False
+    s["p_late"] = np.where((s.days_overdue > GRACE_DAYS) | s.doubtful, 1.0, 1 - s.p_ens)  # past due+grace: certain
     s["carry_cost"] = s.amount_usd * s.p_late * s.exp_days_late * effr / 360
     s = s.sort_values("carry_cost", ascending=False).head(top)
     return [{"invoice_id": r.invoice_id, "customer_name": r.customer_name, "amount_usd": float(r.amount_usd),
-             "p_ens": float(r.p_ens), "p_late": float(r.p_late), "days_overdue": int(r.days_overdue), "exp_days_late": float(r.exp_days_late),
-             "carry_cost": float(r.carry_cost), "action": "draft_dunning_email"} for r in s.itertuples()]
+             "p_ens": float(r.p_ens), "p_paid_30d": float(getattr(r, "p_paid_30d", r.p_ens)), "p_late": float(r.p_late), "days_overdue": int(r.days_overdue), "exp_days_late": float(r.exp_days_late),
+             "carry_cost": float(r.carry_cost), "action": "escalate_credit_hold" if r.doubtful else "draft_dunning_email"} for r in s.itertuples()]

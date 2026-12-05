@@ -50,6 +50,16 @@ def append(actor: str, type_: str, payload) -> dict:
         return entry
 
 
+def archive() -> str | None:
+    """Move audit.jsonl to audit-<ts>.jsonl so the next append starts a fresh chain at GENESIS. Returns the new name."""
+    with _lock:
+        if not path().exists():
+            return None
+        dest = out_dir() / f"audit-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}.jsonl"
+        path().rename(dest)
+        return dest.name
+
+
 def verify() -> tuple[bool, int | None]:
     prev = GENESIS
     for row in read():
