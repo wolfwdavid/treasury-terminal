@@ -8,7 +8,7 @@ from datetime import date
 
 from engine.counter import money
 
-AFFORD = ("afford", "fit", "enough", "夠唔夠", "够不够", "夠不夠", "夠唔", "够", "夠", "買得起", "买得起", "负担", "負擔")
+AFFORD = ("afford", "fit", "enough", "夠唔夠", "够不够", "夠不夠", "夠唔", "够", "夠", "買得起", "买得起", "付得起", "負擔得起", "负担得起", "得起", "负担", "負擔")
 RENT = ("rent", "租", "房租", "舖租", "铺租")
 ORDER = ("order", "deliver", "supplier", "tray", "訂", "订", "貨", "货", "送", "盤", "盘")
 WHY = ("why", "reason", "點解", "为什么", "為什麼", "为啥", "點解要")
@@ -19,9 +19,39 @@ WEEKDAY = {"en": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Satur
 _NUM = re.compile(r"\$?\s*(\d[\d,]*(?:\.\d+)?)")
 
 
+_CN_DIG = {"零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "兩": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+_CN_UNIT = {"十": 10, "百": 100, "千": 1000, "万": 10000, "萬": 10000}
+_CN_NUM = re.compile(f"[{''.join(_CN_DIG)}{''.join(_CN_UNIT)}]+")
+
+
+def cn_number(s: str) -> int:
+    """Chinese numerals as speech recognizers write them: 一百五十 / colloquial 一百五 (=150) / 一千二 / 两百 / 十五."""
+    total = section = num = 0
+    last_unit, prev_unit = 0, False
+    for ch in s:
+        if ch in _CN_DIG:
+            num, prev_unit = _CN_DIG[ch], ch not in "零〇" and prev_unit
+        else:
+            u = _CN_UNIT[ch]
+            if u == 10000:
+                total += (section + num) * u
+                section = 0
+            else:
+                section += (num or 1) * u
+            num, last_unit, prev_unit = 0, u, True
+    if num and prev_unit and last_unit >= 100:  # colloquial trailing digit: 一百五 -> 150, 一千二 -> 1200
+        num *= last_unit // 10
+    return total + section + num
+
+
 def parse_amount(q: str) -> float | None:
     m = _NUM.search(q or "")
-    return float(m.group(1).replace(",", "")) if m else None
+    if m:
+        return float(m.group(1).replace(",", ""))
+    # several numerals ("进一批一百五的货"): measure words like 一批/一张 are small, so take the largest amount
+    vals = [cn_number(m) for m in _CN_NUM.findall(q or "")]
+    best = max(vals, default=0)
+    return float(best) if best > 1 else None
 
 
 def intent(q: str) -> str:

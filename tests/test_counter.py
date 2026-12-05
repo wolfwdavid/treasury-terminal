@@ -95,3 +95,13 @@ def test_llm_phrasing_is_opt_in(monkeypatch):
     monkeypatch.delenv("COUNTER_LLM_PHRASE", raising=False)
     a = counter_ask.ask(fixture(), "Can I afford a $150 order before rent?", "cmn")
     assert a["answer"] == a["template"] and a["figures"]["projected"] == -30
+
+
+def test_chinese_numerals_and_mandarin_afford_phrasing():
+    from engine.counter.ask import cn_number, intent, parse_amount
+    cases = {"一百五十": 150, "一百五": 150, "两百": 200, "一千二": 1200, "三十": 30, "十五": 15, "一百零五": 105, "五": 5}
+    assert {k: cn_number(k) for k in cases} == cases
+    assert parse_amount("我买得起一百五十块的货吗？") == 150
+    assert parse_amount("今天卖了多少") is None  # no number: never invent one
+    assert intent("进一批一百五的货付得起房租吗") == "afford"
+    assert parse_amount("进一批一百五的货付得起房租吗") == 150  # 一批 (one batch) is not the amount
