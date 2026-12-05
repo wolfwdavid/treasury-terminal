@@ -14,7 +14,11 @@ async function getJSON(url, opts) {
   if (!r.ok) throw Object.assign(new Error(body?.detail ?? `${r.status} ${r.statusText}`), { status: r.status });
   return body;
 }
-const post = (url, body) => getJSON(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
+// static hosting (GitHub Pages) has no API: say so instead of surfacing "405 Method Not Allowed"
+const STATIC_MSG = 'This is the static demo (no server), so the agent, approvals and reset are off here. Run it locally for the full agent, or open the Counter page, which works fully in the browser.';
+const post = (url, body) => S.live === false ? Promise.reject(new Error(STATIC_MSG))
+  : getJSON(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
+      .catch(e => { if (e.status === 405 || e.status === 404) throw new Error(STATIC_MSG); throw e; });
 
 /* ---------------- boot ---------------- */
 async function boot() {

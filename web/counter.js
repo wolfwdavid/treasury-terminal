@@ -18,7 +18,11 @@ try { C.lang = BCP47[localStorage.getItem('ctr_lang')] ? localStorage.getItem('c
 async function call(path, body) {
   // static hosting (GitHub Pages): the same engine runs in the browser (counter-local.js)
   if (C.offline && window.CounterLocal) return window.CounterLocal.handle(path, body);
-  const r = await fetch(API + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  let r;
+  try { r = await fetch(API + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
+  catch (e) { if (window.CounterLocal) { C.offline = true; return window.CounterLocal.handle(path, body); } throw e; }
+  // static host (GitHub Pages answers 404/405 to API calls): switch to the in-browser engine instead of failing
+  if ([404, 405, 501].includes(r.status) && window.CounterLocal) { C.offline = true; return window.CounterLocal.handle(path, body); }
   if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 160)}`);
   return r.json();
 }
@@ -100,9 +104,18 @@ function renderLang() {
   orb(C.listening ? 'listening' : null);
 }
 
+// Android lists voices late (voiceschanged) and as zh_CN / cmn-Hans-CN / yue-HK; keep a cache and normalise tags
+let VOICES = [];
+if ('speechSynthesis' in window) {
+  const loadVoices = () => { VOICES = speechSynthesis.getVoices(); };
+  loadVoices(); speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
+}
+const norm = s => String(s || '').toLowerCase().replaceAll('_', '-');
 function pickVoice(lang) {
-  const vs = speechSynthesis.getVoices(), tag = BCP47[lang].toLowerCase();
-  const exact = vs.find(v => v.lang?.toLowerCase().replace('_', '-') === tag) ?? (lang === 'yue' ? vs.find(v => /yue|cantonese/i.test(v.lang + v.name)) : null);
+  const vs = VOICES.length ? VOICES : speechSynthesis.getVoices(), tag = BCP47[lang].toLowerCase();
+  const exact = vs.find(v => norm(v.lang) === tag)
+    ?? (lang === 'yue' ? vs.find(v => /yue|cantonese|粵|粤/i.test(v.lang + v.name)) : null)
+    ?? (lang === 'cmn' ? vs.find(v => /^cmn|zh-hans|zh-cn|普通话|mandarin/i.test(norm(v.lang) + ' ' + v.name)) : null);
   if (exact) return { voice: exact, note: '' };
   const near = vs.find(v => v.lang?.toLowerCase().startsWith(tag.slice(0, 2)));
   return { voice: near ?? null, note: lang === 'yue' ? `No Cantonese (zh-HK) voice installed; speaking with ${near ? near.name : 'the default voice'}.` : '' };
@@ -114,17 +127,26 @@ function speak(text) {
   u.lang = BCP47[C.lang]; if (voice) u.voice = voice;
   $('voice-note').textContent = note;
   u.onstart = () => orb('speaking'); u.onend = u.onerror = () => orb(null);
+  setTimeout(() => { if (!speechSynthesis.speaking) orb(null); }, 30000); // Android sometimes never fires onend
   speechSynthesis.speak(u);
 }
+// Android Chrome only speaks after a user gesture has started speech once: prime it on the first tap
+let primed = false;
+document.addEventListener('pointerdown', () => {
+  if (primed || !('speechSynthesis' in window)) return;
+  primed = true; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u);
+}, { capture: true });
 function toggleMic() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { $('voice-note').textContent = 'Speech recognition needs Chrome or Edge. Type the question instead.'; return; }
+  if (!SR) { $('voice-note').textContent = 'Voice input needs Chrome or Edge (on Android: Chrome). Type or tap a question instead.'; return; }
   if (C.listening) { C.rec?.stop(); return; }
   const rec = new SR();
   Object.assign(rec, { lang: BCP47[C.lang], interimResults: true, maxAlternatives: 1, continuous: false });
-  rec.onresult = e => { const r = e.results[e.results.length - 1]; $('ask-q').value = r[0].transcript; if (r.isFinal) ask(r[0].transcript); };
-  rec.onerror = e => { $('voice-note').textContent = e.error === 'not-allowed' ? 'Microphone permission denied.' : `Mic: ${e.error}`; };
-  rec.onend = () => { C.listening = false; renderLang(); };
+  let sent = false, last = '';  // Android can deliver the final result twice, or end with only an interim one
+  const send = t => { if (!sent && t.trim()) { sent = true; ask(t); } };
+  rec.onresult = e => { const r = e.results[e.results.length - 1]; last = r[0].transcript; $('ask-q').value = last; if (r.isFinal) send(last); };
+  rec.onerror = e => { $('voice-note').textContent = e.error === 'not-allowed' ? 'Microphone permission denied: allow it in the browser’s site settings.' : e.error === 'no-speech' ? 'Didn’t catch that. Tap the orb and try again.' : `Mic: ${e.error}`; };
+  rec.onend = () => { C.listening = false; renderLang(); send(last); };
   C.rec = rec; C.listening = true; renderLang();
   window.speechSynthesis?.cancel();
   rec.start();
