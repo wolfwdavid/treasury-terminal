@@ -8,6 +8,9 @@ cd "$(dirname "$0")/.."
 dist=$(mktemp -d)
 cp -r web/. "$dist/"
 cp out/snapshot.json "$dist/fixtures/sample_snapshot.json"
+# counter page: ship the live demo state when a local server is running, else keep the committed fixture
+curl -sf -m 5 http://localhost:8000/api/counter/state -o "$dist/fixtures/counter_state.json.new" \
+  && mv "$dist/fixtures/counter_state.json.new" "$dist/fixtures/counter_state.json" || rm -f "$dist/fixtures/counter_state.json.new"
 touch "$dist/.nojekyll"
 git -C "$dist" init -q -b gh-pages
 git -C "$dist" add -A
