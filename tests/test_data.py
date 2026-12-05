@@ -122,6 +122,9 @@ def test_vendor_invoices(ledger):
     disc = paid.vendor_id.map(v.set_index("vendor_id").discount_pct) > 0
     assert (paid[disc].paid_date <= paid[disc].invoice_date + pd.Timedelta(days=10)).all()   # 2/10 discounts taken
     assert set(vi.source) == {"ERP", "PAPER"}
+    changed = v[v.bank_changed_at.notna()]                                       # one bank-change fraud scenario
+    assert list(changed.vendor_id) == ["V07"] and (changed.bank_changed_at == asof.normalize() - pd.Timedelta(days=3)).all()
+    assert ((vi.vendor_id == "V07") & (vi.status == "open")).any()
 
 
 def test_planted_ap_exceptions(ledger):

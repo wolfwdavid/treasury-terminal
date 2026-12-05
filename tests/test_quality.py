@@ -81,6 +81,28 @@ def test_accuracy_line_sum_and_usda_band():
     assert q["references"]["usda_beef_choice_cwt"] == 370.0
 
 
+def test_po_price_variance_and_meat_pack_toggle():
+    q, rs = run_checks(_ledger(vi_rows=[_vi(), _vi(invoice_no="A-2", amount_usd=1250.0, lines=[
+        {"sku": "BF-RIB-112A", "desc": "r", "qty_lb": 100, "unit_price": 12.50}])]), packs=["meat"])   # PO 11.85: +5.5%
+    assert _check(q, "AP-K5")["examples"] == ["A-2/ERP"]          # BF-RIB (no PO price) passes
+    assert _check(q, "AP-K1")["pack"] == "meat" and _check(q, "AP-K5")["pack"] == "core"
+    q, _ = run_checks(_ledger(vi_rows=[_vi(received_qty_lb=92)]), packs=[])
+    k1 = _check(q, "AP-K1")
+    assert k1["status"] == "n/a" and k1["reason"] == "pack disabled"
+    assert {p["name"]: p["enabled"] for p in q["packs"]} == {"core": True, "meat": False}
+    assert {f["name"] for f in _check(q, "AP-A1")["frameworks"]} >= {"DAMA-DMBOK", "ISO/IEC 25012", "SOX / IPE"}
+
+
+def test_score_is_weighted_pass_rate_not_pass_fail():
+    rows = [_vi(invoice_no=f"A-{k}", amount_usd=1000.0 + k, lines=[{"sku": "BF-RIB", "desc": "r", "qty_lb": 100,
+            "unit_price": (1000.0 + k) / 100}]) for k in range(200)]
+    rows[0]["driver_signed"] = False                               # 1 bad record of 200 on a critical check
+    q, _ = run_checks(_ledger(vi_rows=rows))
+    assert _check(q, "AP-C2")["status"] == "fail" and q["overall"]["n_failed_critical"] == 1
+    assert next(d for d in q["dimensions"] if d["name"] == "completeness")["score"] > 99
+    assert q["overall"]["score"] >= 95 and q["overall"]["grade"] == "C" and q["overall"]["rag"] == "red"  # critical caps grade
+
+
 def test_consistency_catch_weight_and_billed_vs_received():
     q, _ = run_checks(_ledger(vi_rows=[_vi(received_qty_lb=98)]))       # 2% under: normal catch weight
     assert _check(q, "AP-K1")["status"] == "pass"

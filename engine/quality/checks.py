@@ -28,6 +28,7 @@ MKT_MODELS = ["tbill_ladder", "fx_var", "discount_hurdle", "ap_price_check"]
 # (sausage, chops, bacon) carry wider markups, 1.5-8x the pork carcass cutout (belly is ~7x at a $68/cwt cutout).
 # Only BF-/PK- SKUs are checked.
 PRICE_BANDS = {"BF": ("usda_beef_choice_cwt", 1.0, 3.5), "PK": ("usda_pork_cutout_cwt", 1.5, 8.0)}
+PRICE_TOL = 0.02         # billed unit price more than 2% over/under the PO contract price is a PRICE_VARIANCE
 CATCH_WEIGHT_TOL = 0.03   # +-3% received vs PO weight is normal catch-weight variance
 ENTRY_LAG_DAYS = 5
 BANK_CHANGE_HOLD_DAYS = 30
@@ -45,10 +46,44 @@ class Check:
     fix_hint: str
     used_by: tuple[str, ...]
     fn: Fn
+    pack: str = "core"   # 'core' = any company; otherwise an optional industry pack enabled in policy.json
 
     @property
     def threshold(self) -> float:
         return THRESHOLD[self.severity]
+
+    @property
+    def frameworks(self) -> list[dict]:
+        return frameworks(self)
+
+
+# ---------------------------------------------------------------- framework tags
+# DAMA-DMBOK2 and ISO/IEC 25012 name the dimension the check measures. uniqueness has no ISO 25012 characteristic,
+# so it gets none. BCBS 239 only for checks feeding cash / liquidity / market-risk numbers; SOX / IPE only for data
+# used in a financial control (AP, payments, payables, cash); SR 11-7 only when a statistical model consumes the data.
+DAMA = {"completeness": "Completeness", "validity": "Validity", "accuracy": "Accuracy", "consistency": "Consistency",
+        "timeliness": "Timeliness", "uniqueness": "Uniqueness", "integrity": "Integrity", "plausibility": "Reasonability"}
+ISO25012 = {"completeness": "Completeness", "validity": "Accuracy (syntactic)", "accuracy": "Accuracy (semantic)",
+            "consistency": "Consistency", "timeliness": "Currentness", "integrity": "Consistency (referential integrity)",
+            "plausibility": "Credibility"}
+RISK_USES = {"cash_forecast", "variance", "tbill_ladder", "fx_var"}
+BCBS239 = {"completeness": "Principle 4 Completeness", "timeliness": "Principle 5 Timeliness"}
+CONTROL_DATASETS = {"vendor_invoices", "vendors", "payables", "cash_history"}
+SOX_DIMS = {"completeness", "validity", "accuracy", "consistency", "uniqueness", "integrity"}
+MODELS = {"lr", "beta", "surv", "rules", "ens", "cash_forecast", "sales_model", "fx_var"}
+
+
+def frameworks(c: "Check") -> list[dict]:
+    out = [{"name": "DAMA-DMBOK", "ref": DAMA[c.dimension]}]
+    if c.dimension in ISO25012:
+        out.append({"name": "ISO/IEC 25012", "ref": ISO25012[c.dimension]})
+    if RISK_USES & set(c.used_by) and c.dimension != "plausibility":
+        out.append({"name": "BCBS 239", "ref": BCBS239.get(c.dimension, "Principle 3 Accuracy & Integrity")})
+    if c.dataset in CONTROL_DATASETS and c.dimension in SOX_DIMS:
+        out.append({"name": "SOX / IPE", "ref": "completeness & accuracy of data used in a financial control"})
+    if MODELS & set(c.used_by):
+        out.append({"name": "SR 11-7", "ref": "data quality of model inputs"})
+    return out
 
 
 # ---------------------------------------------------------------- record ids
@@ -213,6 +248,17 @@ def _ap_usda_band(L, m):
                 ratio = l["unit_price"] / (float(ref) / 100.0)
                 ok[pos] &= band[1] <= ratio <= band[2]
     return pd.Series(ok, index=ids)
+
+
+def _ap_po_price(L, _m):
+    """Every line's $/unit within PRICE_TOL of the PO contract price (lines with no PO price pass)."""
+    from engine.data.generator import PO_PRICES  # shortcut: demo PO price master; read ledger['po_prices'] when a real ERP feeds it
+    po = L.get("po_prices") or PO_PRICES
+    vi = L["vendor_invoices"]
+    ok = [all(abs(l["unit_price"] - po[l["sku"]]) <= PRICE_TOL * po[l["sku"]]
+              for l in (ls if isinstance(ls, list) else []) if po.get(l.get("sku")))
+          for ls in vi["lines"]]
+    return _s("vendor_invoices", vi, ok)
 
 
 def _ap_catch_weight(L, _m):
@@ -402,14 +448,19 @@ CHECKS: list[Check] = [
     C("AP-A2", "vendor_invoices", "accuracy", "major",
       "Beef/pork $/lb within the USDA cutout band (beef 1.0-3.5x choice cutout, pork 1.5-8x pork cutout).",
       "Check the price basis (contract or cutout + adder) and dispute the overcharge.",
-      ("payment_run", "run_rate", "ap_price_check"), _ap_usda_band),
+      ("payment_run", "run_rate", "ap_price_check"), _ap_usda_band, "meat"),
     C("AP-K1", "vendor_invoices", "consistency", "critical", "Received weight within +-3% of PO weight (catch weight).",
-      "File a short-shipment claim / credit memo.", ("payment_run", "ap_schedule", "run_rate"), _ap_catch_weight),
+      "File a short-shipment claim / credit memo.", ("payment_run", "ap_schedule", "run_rate"), _ap_catch_weight,
+      "meat"),
     C("AP-K2", "vendor_invoices", "consistency", "critical", "Billed weight does not exceed received weight (+3%).",
       "Pay only for received lb; request a credit memo for the difference.", ("payment_run", "ap_schedule"),
       _ap_billed_vs_received),
     C("AP-K3", "vendor_invoices", "consistency", "major", "Due date minus invoice date equals the vendor master terms.",
       "Correct the due date to master terms (or update master).", ("ap_schedule", "cash_forecast"), _ap_terms),
+    C("AP-K5", "vendor_invoices", "consistency", "critical",
+      f"Billed unit price within {PRICE_TOL:.0%} of the PO contract price (PRICE_VARIANCE).",
+      "Short-pay to the PO price and request a credit memo, or get the price change approved by purchasing.",
+      ("payment_run", "ap_schedule", "run_rate"), _ap_po_price),
     C("AP-K4", "vendor_invoices", "consistency", "minor", "Payments happen only on Tuesday/Thursday runs (policy).",
       "Investigate off-cycle manual payments.", ("run_rate", "variance"), _ap_tue_thu),
     C("AP-U1", "vendor_invoices", "uniqueness", "critical", "Vendor invoice number appears once across ERP and paper.",

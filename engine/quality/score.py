@@ -11,12 +11,13 @@ from engine.quality.checks import CHECKS, DIMENSIONS, SEVERITY_WEIGHT, Check, re
 
 DATASETS = ["invoices", "customers", "vendor_invoices", "vendors", "pos_sales", "payables", "cash_history", "market"]
 CHECK_WEIGHT = {"critical": 3, "major": 2, "minor": 1}
-STATUS_POINTS = {"pass": 100.0, "warn": 60.0, "fail": 0.0}
 DOWNWEIGHT_BELOW = 0.8
-GATING_POLICY = ("Any critical failure: record is excluded from model training and its payment is HELD. "
-                 f"dq_score < {DOWNWEIGHT_BELOW}: kept, trained with sample_weight = dq_score and flagged. "
-                 "Otherwise full weight. dq_score = 1 - sum of failed-check weights (critical 0.6, major 0.25, "
-                 "minor 0.1), clipped to [0, 1].")
+IMPUTE_DATASETS = {"pos_sales"}   # aggregated time series: a record weight does not survive the daily SUM
+GATING_POLICY = ("dq_score = 1 - sum of failed-check weights (critical 0.6, major 0.25, minor 0.1), clipped to [0, 1]. "
+                 "Record-level datasets (invoices, vendor invoices, ...): any critical failure excludes the record from "
+                 f"model training and HOLDs its payment; dq_score < {DOWNWEIGHT_BELOW} keeps it with sample_weight = "
+                 "dq_score. Aggregated time series (POS daily sales): critical, flagged (dq_score < "
+                 f"{DOWNWEIGHT_BELOW}) and missing store-days are IMPUTED with the store's same-weekday median.")
 
 
 def _status(c: Check, pass_rate: float) -> str:
@@ -26,15 +27,24 @@ def _status(c: Check, pass_rate: float) -> str:
 
 
 def _grade(score: float) -> str:
-    return next(g for g, lo in [("A", 90), ("B", 80), ("C", 70), ("D", 60), ("F", -1)] if score >= lo)
+    return next(g for g, lo in [("A", 95), ("B", 90), ("C", 80), ("D", 70), ("F", -1)] if score >= lo)
 
 
 def _score(rows: list[dict]) -> float | None:
-    rows = [r for r in rows if r["status"] in STATUS_POINTS]
+    """Severity-weighted mean of each check's pass rate x 100 (one bad record in 5,000 costs 0.02 points, not 55)."""
+    rows = [r for r in rows if r["pass_rate"] is not None]
     if not rows:
         return None
     w = np.array([CHECK_WEIGHT[r["severity"]] for r in rows], float)
-    return round(float(np.dot(w, [STATUS_POINTS[r["status"]] for r in rows]) / w.sum()), 1)
+    return round(float(np.dot(w, [100.0 * r["pass_rate"] for r in rows]) / w.sum()), 1)
+
+
+def enabled_packs(packs=None) -> set[str]:
+    """Industry packs to run: the argument, else policy.json 'industry_packs'. The core pack always runs."""
+    if packs is None:
+        from engine.forecast.twcf import load_policy
+        packs = load_policy().get("industry_packs", [])
+    return {"core", *packs}
 
 
 def _references(m: dict) -> dict:
@@ -43,19 +53,23 @@ def _references(m: dict) -> dict:
 
 
 def run_checks(ledger: dict, market_refs: dict | None = None,
-               checks: list[Check] = CHECKS) -> tuple[dict[str, Any], dict[str, pd.DataFrame]]:
-    """-> (quality dict per snapshot contract, {dataset: DataFrame[id, dq_score, failed_check_ids, critical]})."""
+               checks: list[Check] = CHECKS, packs=None) -> tuple[dict[str, Any], dict[str, pd.DataFrame]]:
+    """-> (quality dict per snapshot contract, {dataset: DataFrame[id, dq_score, failed_check_ids, critical]}).
+    packs: industry packs to enable (default: policy.json 'industry_packs'); disabled packs' checks report n/a."""
     m = market_refs or {}
+    on = enabled_packs(packs)
     rows, failures = [], {}            # failures[dataset][record id] -> [check ids]
     universe: dict[str, dict] = {}     # dataset -> ordered set of record ids
     for c in checks:
         res = None
-        if c.dataset == "market" or isinstance(ledger.get(c.dataset), pd.DataFrame):
+        if c.pack in on and (c.dataset == "market" or isinstance(ledger.get(c.dataset), pd.DataFrame)):
             res = c.fn(ledger, m)
         row = {"id": c.id, "dataset": c.dataset, "dimension": c.dimension, "rule": c.rule, "severity": c.severity,
-               "threshold": c.threshold, "fix_hint": c.fix_hint, "used_by": list(c.used_by)}
+               "threshold": c.threshold, "fix_hint": c.fix_hint, "used_by": list(c.used_by), "pack": c.pack,
+               "frameworks": c.frameworks}
         if res is None or len(res) == 0:
-            rows.append(row | {"passed": 0, "failed": 0, "pass_rate": None, "status": "n/a", "examples": []})
+            rows.append(row | {"passed": 0, "failed": 0, "pass_rate": None, "status": "n/a", "examples": [],
+                               "reason": "pack disabled" if c.pack not in on else "no data or reference"})
             continue
         res = res.fillna(True).astype(bool)
         bad = [str(i) for i in res.index[~res.to_numpy()]]
@@ -91,15 +105,26 @@ def run_checks(ledger: dict, market_refs: dict | None = None,
                          "critical_failures": int(rs.critical.sum()) if rs is not None else 0})
     dims = [{"name": d, "score": _score([r for r in rows if r["dimension"] == d])} for d in DIMENSIONS]
     overall = _score(rows) or 0.0
-    excluded = {ds: int(rs.critical.sum()) for ds, rs in record_scores.items()}
-    down = {ds: int(((rs.dq_score < DOWNWEIGHT_BELOW) & ~rs.critical).sum()) for ds, rs in record_scores.items()}
+    flagged = {ds: rs.critical | (rs.dq_score < DOWNWEIGHT_BELOW) for ds, rs in record_scores.items()}
+    excluded = {ds: int(rs.critical.sum()) for ds, rs in record_scores.items() if ds not in IMPUTE_DATASETS}
+    down = {ds: int(((rs.dq_score < DOWNWEIGHT_BELOW) & ~rs.critical).sum())
+            for ds, rs in record_scores.items() if ds not in IMPUTE_DATASETS}
+    imputed = {ds: int(f.sum()) for ds, f in flagged.items() if ds in IMPUTE_DATASETS}
+    pack_names = sorted({c.pack for c in checks}, key=lambda p: (p != "core", p))
+    n_crit = sum(r["status"] == "fail" and r["severity"] == "critical" for r in rows)
+    grade = _grade(overall)
+    if n_crit and grade < "C":  # scorecard practice: open critical issues cap the grade regardless of pass rate
+        grade = "C"
     quality = {
-        "overall": {"score": overall, "grade": _grade(overall), "n_checks": len(rows),
-                    "n_failed_critical": sum(r["status"] == "fail" and r["severity"] == "critical" for r in rows)},
+        "overall": {"score": overall, "grade": grade, "n_checks": len(rows), "n_failed_critical": n_crit,
+                    "rag": "red" if n_crit else ("amber" if overall < 95 else "green"),
+                    "grade_note": f"capped at C: {n_crit} critical checks failing (affected records held)" if n_crit else ""},
+        "packs": [{"name": p, "enabled": p in on, "n_checks": sum(c.pack == p for c in checks)} for p in pack_names],
         "dimensions": dims,
         "datasets": datasets,
         "checks": rows,
-        "gating": {"policy": GATING_POLICY, "excluded": excluded, "downweighted": down},
+        "gating": {"policy": GATING_POLICY, "excluded": excluded, "downweighted": down, "imputed": imputed,
+                   "method": {ds: "impute" if ds in IMPUTE_DATASETS else "exclude/down-weight" for ds in record_scores}},
         "benchmark": {"rows": [], "summary": ""},
         "references": _references(m),
     }
@@ -120,6 +145,15 @@ def gate(dataset_df: pd.DataFrame, record_scores_df: pd.DataFrame,
     crit = pd.Series(ids.map(rs["critical"]), index=dataset_df.index).fillna(False).astype(bool)
     weight = dq.where(dq < DOWNWEIGHT_BELOW, 1.0)[~crit]
     return dataset_df[~crit], weight, [str(i) for i in ids[crit.to_numpy()]]
+
+
+def impute_series(pos: pd.DataFrame, rs: pd.DataFrame, days: pd.DatetimeIndex) -> pd.Series:
+    """Gating for an aggregated time series (POS): daily total where excluded (critical), flagged (dq < 0.8) and
+    missing store-days are treated as missing and filled with that store's same-weekday median of trusted days."""
+    kept, w, _ = gate(pos, rs, "pos_sales")
+    trusted = kept[(w >= DOWNWEIGHT_BELOW).to_numpy()]
+    cell = trusted.pivot_table(index="date", columns="store_id", values="sales_usd", aggfunc="sum").reindex(days)
+    return cell.fillna(cell.groupby(cell.index.dayofweek).transform("median")).sum(axis=1)
 
 
 if __name__ == "__main__":  # quick look: uv run python -m engine.quality.score

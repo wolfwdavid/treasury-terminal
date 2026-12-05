@@ -49,7 +49,9 @@ def test_benchmark_gating_helps_and_is_fast(ledger):
     r = {(x["corruption_pct"], x["model"], x["metric"]): x for x in res["rows"]}
     assert r[0, "ar_ontime_lr", "AUC"]["no_gating"] == r[0, "ar_ontime_lr", "AUC"]["with_gating"]
     assert r[20, "ar_ontime_lr", "AUC"]["with_gating"] > r[20, "ar_ontime_lr", "AUC"]["no_gating"]
-    assert r[20, "pos_sales_impute_flagged", "MAPE"]["with_gating"] < r[20, "pos_sales", "MAPE"]["no_gating"]
+    pos, dw = r[20, "pos_sales", "MAPE"], r[20, "pos_sales_downweight_only", "MAPE"]
+    assert pos["with_gating"] < pos["no_gating"] and pos["with_gating"] < dw["with_gating"]   # policy imputes POS
+    assert f"{pos['no_gating']:.1%} -> {pos['with_gating']:.1%}" in res["summary"]
     overall = next(x for x in res["recall"] if x["corruption_pct"] == 20 and x["dataset"] == "all")
     assert overall["recall"] > 0.8
     assert "20%" in res["summary"]

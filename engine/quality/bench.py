@@ -6,17 +6,17 @@ benchmark(ledger, pcts, seed) -> {rows, recall, summary}
       trained on invoices labelled at the holdout cutoff, scored on the clean holdout window (same windows as
       engine.scoring.ensemble).
     - pos_sales     MAPE: the engine.forecast.sales regression, trained on daily totals before the last 56 days,
-      scored on the clean last 56 days (same split as sales.backtest). The model sees daily totals, so a day
-      weighs as its worst store-row (critical -> 0, dq < 0.8 -> dq).
-    - pos_sales_impute_flagged  MAPE: same model, but excluded/flagged/missing store-days are replaced by the
-      store's same-weekday median. Finding: a 10x decimal slip is only a 'major' plausibility failure, so the
-      policy keeps it at weight 0.75 and it still dominates the day's SUM; record weights do not survive
-      aggregation. Imputing flagged cells is what recovers near-clean MAPE.
+      scored on the clean last 56 days (same split as sales.backtest). with_gating = the actual policy for an
+      aggregated series (score.impute_series): excluded/flagged/missing store-days are replaced by the store's
+      same-weekday median.
+    - pos_sales_downweight_only  MAPE: the rejected alternative, a day weighs as its worst store-row (critical -> 0,
+      dq < 0.8 -> dq). A 10x decimal slip is only a 'major' plausibility failure, so it keeps weight 0.75 and still
+      dominates the day's SUM: record weights do not survive aggregation, which is why the policy imputes.
     - 13-week cash forecast: skipped (needs the full pipeline per run; too slow for the 60s budget).
   ar_ontime_lr finding: gate training rows but keep every record in the history features (see _ar_fit).
   no_gating = train on the dirty data as-is (rows a trainer cannot use at all, e.g. unknown customer, are dropped
   and NaN features zero-filled, as any naive pipeline must). with_gating = run_checks on the dirty data, drop
-  critical records, weight the rest by dq_score (< 0.8) via gate().
+  critical records, weight the rest by dq_score (< 0.8) via gate(); POS imputes flagged store-days.
   recall: share of injected corruptions whose record fails at least one check, per dataset and kind.
 
 CLI: uv run python -m engine.quality.bench   (prints a table, writes out/quality_bench.json for the pipeline)
@@ -36,7 +36,7 @@ from sklearn.metrics import brier_score_loss, roc_auc_score
 from engine.contracts import ASOF, SEED
 from engine.forecast.sales import HOLDOUT_DAYS, _daily_total, _design, _mape
 from engine.quality.corrupt import corrupt
-from engine.quality.score import DOWNWEIGHT_BELOW, gate, run_checks
+from engine.quality.score import DOWNWEIGHT_BELOW, gate, impute_series, run_checks
 from engine.scoring.ensemble import HOLDOUT_DUE_DAYS
 from engine.scoring.features import FEATURES, build_features, labels
 from engine.scoring.logistic import LogisticScorer
@@ -101,15 +101,6 @@ def _pos_day_weight(rs: pd.DataFrame, dates: pd.DatetimeIndex) -> np.ndarray:
     return day.reindex(dates).fillna(1.0).to_numpy()
 
 
-def _pos_imputed_total(pos: pd.DataFrame, rs: pd.DataFrame, days: pd.DatetimeIndex) -> pd.Series:
-    """Daily total where excluded (critical), flagged (dq < 0.8) and missing store-days are treated as missing
-    and filled with that store's same-weekday median of the trusted store-days."""
-    kept, w, _ = gate(pos, rs, "pos_sales")
-    trusted = kept[(w >= DOWNWEIGHT_BELOW).to_numpy()]
-    cell = trusted.pivot_table(index="date", columns="store_id", values="sales_usd", aggfunc="sum").reindex(days)
-    return cell.fillna(cell.groupby(cell.index.dayofweek).transform("median")).sum(axis=1)
-
-
 # ---------------------------------------------------------------- driver
 def _recall(truth: pd.DataFrame, rs: dict) -> pd.DataFrame:
     flagged = {ds: set(df.id[df.failed_check_ids.str.len() > 0]) for ds, df in rs.items()}
@@ -146,11 +137,11 @@ def _benchmark(ledger, pcts, seed, asof) -> dict:
         yd = pos.groupby("date").sales_usd.sum().reindex(train_days, fill_value=0.0)
         e0 = _pos_mape(yd, np.ones(len(yd)), y_test)
         e1 = _pos_mape(yd, _pos_day_weight(rs["pos_sales"], train_days), y_test)
-        e2 = _pos_mape(_pos_imputed_total(pos, rs["pos_sales"], train_days), np.ones(len(train_days)), y_test)
+        e2 = _pos_mape(impute_series(pos, rs["pos_sales"], train_days), np.ones(len(train_days)), y_test)
         rows += [{"corruption_pct": pct, "model": "pos_sales", "metric": "MAPE", "no_gating": round(e0, 4),
-                  "with_gating": round(e1, 4)},
-                 {"corruption_pct": pct, "model": "pos_sales_impute_flagged", "metric": "MAPE",
-                  "no_gating": round(e0, 4), "with_gating": round(e2, 4)}]
+                  "with_gating": round(e2, 4)},
+                 {"corruption_pct": pct, "model": "pos_sales_downweight_only", "metric": "MAPE",
+                  "no_gating": round(e0, 4), "with_gating": round(e1, 4)}]
 
         if len(truth):
             r = _recall(truth, rs)
@@ -165,11 +156,11 @@ def _summary(rows, recall) -> str:
     top = max(r["corruption_pct"] for r in rows)
     get = lambda model, metric: next(r for r in rows if r["corruption_pct"] == top and r["model"] == model
                                      and r["metric"] == metric)
-    auc, mape, imp = get("ar_ontime_lr", "AUC"), get("pos_sales", "MAPE"), get("pos_sales_impute_flagged", "MAPE")
+    auc, mape, dw = get("ar_ontime_lr", "AUC"), get("pos_sales", "MAPE"), get("pos_sales_downweight_only", "MAPE")
     rec = next((r["recall"] for r in recall if r["corruption_pct"] == top and r["dataset"] == "all"), None)
-    s = (f"At {top}% injected errors, gating moves AR on-time AUC {auc['no_gating']:.3f} -> {auc['with_gating']:.3f}; "
-         f"POS forecast MAPE is {mape['no_gating']:.1%} ungated, {mape['with_gating']:.1%} with dq weights and "
-         f"{imp['with_gating']:.1%} when flagged store-days are imputed instead")
+    s = (f"At {top}% injected errors, gating moves AR on-time AUC {auc['no_gating']:.3f} -> {auc['with_gating']:.3f} "
+         f"and POS forecast MAPE {mape['no_gating']:.1%} -> {mape['with_gating']:.1%} (flagged store-days imputed; "
+         f"down-weighting them instead gives {dw['with_gating']:.1%})")
     return s + (f"; the checklist catches {rec:.0%} of corrupted records." if rec is not None else ".")
 
 

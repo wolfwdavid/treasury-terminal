@@ -74,6 +74,7 @@ SKUS = {
                   ("PKG-VAC-3M", "Vacuum bags, 3 mil", 3.10)],
     "freight": [("FRT-REEFER", "Refrigerated LTL freight, per lb", 0.14), ("FRT-FUEL", "Fuel surcharge, per lb", 0.03)],
 }
+BANK_CHANGED_VENDOR = "V07"
 PO_PRICES = {sku: price for rows in SKUS.values() for sku, _, price in rows}
 SIGNERS = ["M. Alvarez", "R. Patel", "J. Brooks", "D. Kowalski", "T. Nguyen", "S. Okafor", "L. Romero", "K. Walsh"]
 
@@ -352,6 +353,9 @@ def generate(seed: int = SEED, asof: str = ASOF, n_customers: int = 40, months: 
     pay = vendor_payment(vi, vendors)
     vi["paid_date"] = pay.pay_date.where(pay.pay_date <= asof_ts)
     vi = _plant_exceptions(vi, asof_ts)
+    # payment-fraud scenario: one vendor's remit-to bank account was changed 3 days ago (AP-I3 holds its open invoices)
+    vendors["bank_changed_at"] = pd.Series(pd.NaT, index=vendors.index, dtype="datetime64[ns]")
+    vendors.loc[vendors.vendor_id == BANK_CHANGED_VENDOR, "bank_changed_at"] = asof_ts.normalize() - pd.Timedelta(days=3)
     vi["status"] = np.where(vi.paid_date.notna(), "paid", "open")
     vendor_invoices = vi[["invoice_no", "vendor_id", "po_no", "invoice_date", "received_date", "due_date", "amount_usd",
                           "lines", "po_qty_lb", "received_qty_lb", "warehouse_signed", "driver_signed", "source",

@@ -186,16 +186,19 @@ def _plan_quality():
         yield {"thought": "No checklist.", "answer": "No data-quality checklist in this snapshot; rerun the pipeline."}
         return
     o, g = dq["overall"], dq["gating"]
-    worst = "; ".join(f"{c['id']} {c['status'].upper()} ({c['severity']}, {c['dataset']}): {c['rule']} - {c['failed']} "
-                      f"record(s), e.g. {', '.join(c['examples'][:2])}" for c in dq["worst"])
+    worst = "; ".join(f"{c['id']} \"{c['rule'].rstrip('.')}\" {c['status'].upper()} ({c['severity']}, {c['dataset']}, "
+                      f"{c['failed']} record(s), e.g. {', '.join(c['examples'][:2])})" for c in dq["worst"])
     held = sum(len(v) for v in g["held_ids"].values())
-    gating = (f"Gating excluded {sum(g['excluded'].values())} record(s) from model training "
-              f"({', '.join(f'{k} {v}' for k, v in g['excluded'].items()) or 'none'}), held {held} for payment, and "
-              f"down-weighted {sum(g['downweighted'].values())} ("
-              f"{', '.join(f'{k} {v}' for k, v in g['downweighted'].items()) or 'none'}).")
+    fmt = lambda d: ", ".join(f"{k} {v}" for k, v in d.items()) or "none"  # noqa: E731
+    gating = (f"Gating excluded {sum(g['excluded'].values())} record(s) from model training ({fmt(g['excluded'])}), "
+              f"held {held} for payment, down-weighted {sum(g['downweighted'].values())} ({fmt(g['downweighted'])}) "
+              f"and imputed {sum(g.get('imputed', {}).values())} store-day(s) in the POS series "
+              f"({fmt(g.get('imputed', {}))}).")
+    packs = ", ".join(f"{p['name']} ({p['n_checks']} checks)" for p in dq.get("packs", []) if p["enabled"])
     yield {"thought": "Summarise.", "answer":
-           f"Data quality {o['score']:.1f}/100, grade {o['grade']}: {o['n_checks']} checks, {o['n_failed_critical']} "
-           f"critical check(s) failing. Worst: {worst or 'none'}. {gating} "
+           f"Data quality {o['score']:.1f}/100, grade {o['grade']} (severity-weighted pass rate): {o['n_checks']} checks, "
+           f"{o['n_failed_critical']} critical check(s) failing. Packs enabled: {packs or 'core'}. "
+           f"Worst: {worst or 'none'}. {gating} "
            + (f"Benchmark: {dq['benchmark_summary']}" if dq["benchmark_summary"] else "")}
 
 

@@ -45,7 +45,7 @@ engine/                      precompute (pure Python, numpy/pandas/scipy/sklearn
   scoring/                   4 invoice scorers + ensemble, per-customer Weibull time-to-pay model
   forecast/                  13-week cash forecast (deterministic + 5,000-path Monte Carlo), POS sales model, T-bill ladder,
                              variance backtest, FX exposure/VaR, collections priority
-  quality/                   data-quality checklist (8 dimensions), record dq_score, gating, corruption benchmark
+  quality/                   data-quality checklist (core + industry packs), dq_score, gating, benchmark
   trends/                    CUSUM drift, Theil-Sen slopes, DSO/BPDSO/ADD z-scores, tiered alerts, since-last-run delta
   pipeline.py                run_all(): everything above -> out/snapshot.json (+ prior snapshot as of ASOF-7d)
 agent/                       LLM loop (tool calls over the snapshot), policy engine, proposals, audit chain
@@ -85,43 +85,55 @@ The snapshot is the only thing the UI and the agent read. The agent has read too
 
 ## Data quality
 
-Better predictions start with data you can measure. `engine/quality/` runs a 44-check checklist over every dataset the
-models read (AR invoices, customers, vendor invoices, vendors, POS sales, payables, cash history, market data), on the
-eight standard dimensions:
+Better predictions start with data you can measure. `engine/quality/` runs a declarative checklist (45 checks) over every
+dataset the models and controls read. The product is industry-generic; Prime Cut Provisions (a meat retailer) is only the
+demo customer.
 
-| Dimension | Example checks |
-|---|---|
-| Completeness | required fields, both receiving signatures, no missing store-days or cash-history days |
-| Validity | positive amounts, due date on/after issue date, card share in [0, 1] |
-| Accuracy | invoice lines sum to the total; unit price inside a band around the live USDA beef/pork cutout |
-| Consistency | received lb within ±3% of PO (catch weight), billed lb ≤ received, due dates match master terms |
-| Timeliness | invoice dated within 5 days of receipt, no future-dated entries, market sources fresh |
-| Uniqueness | duplicate invoice numbers across ERP and paper, same vendor + amount + date |
-| Integrity | customer/vendor exist in the master tables, valid PO number, bank-change hold |
-| Plausibility | robust z-scores on invoice size, store-day sales, daily cash moves; ranges for rates/FX/USDA |
+- **Generic core (43 checks, any company):** AR invoices, customers, vendors, vendor invoices (AP), POS / sales, payables,
+  cash history and market data. Examples: required fields, both receiving signatures, lines sum to the total, billed unit
+  price within 2% of the PO contract price (`AP-K5`, catches the planted `HBP-24751` PRICE_VARIANCE), duplicates across
+  ERP and paper, FK to the masters, bank-change fraud hold (`AP-I3`), robust z-scores on invoice size / store-day sales /
+  cash moves.
+- **Industry packs (optional):** `policy.json` `"industry_packs": ["meat"]`. The `meat` pack holds the USDA cutout price
+  band (`AP-A2`) and the ±3% catch-weight tolerance (`AP-K1`). A disabled pack's checks report `n/a` with reason
+  "pack disabled"; the snapshot lists `quality.packs = [{name, enabled, n_checks}]`.
 
-Each check has a severity (critical / major / minor), a pass-rate threshold and the models it gates. The snapshot's
-`quality` block holds the overall score and grade, per-dimension and per-dataset scores, every check with failing
-record ids and a fix hint, and the KPI tile shows `DATA QUALITY 84 · B`. The full checklist is generated into
-`docs/DATA_QUALITY.md`.
+**Frameworks.** Every check carries `frameworks: [{name, ref}]`, tagged only where the framework applies:
 
-**Gating.** Each record gets `dq_score = 1 − Σ failed-check weights` (critical 0.6, major 0.25, minor 0.1).
-- A critical failure excludes the record from model training and HOLDs its payment (merged with the three-way-match holds,
-  each invoice counted once).
-- `dq_score < 0.8`: the record is kept with `sample_weight = dq_score` (logistic regression and rules Platt scaling,
-  Beta-Binomial prior evidence, Weibull survival likelihood).
-- POS: implausible store-days are left out of the sales fit, except real holiday spikes.
+| Framework | Tagged on | Why |
+|---|---|---|
+| DAMA-DMBOK2 | every check (its dimension; plausibility = Reasonability) | the dimension the check measures |
+| ISO/IEC 25012 | every check except uniqueness (no 25012 characteristic): Completeness, Accuracy (syntactic = validity, semantic = accuracy), Consistency (incl. referential integrity), Currentness, Credibility (plausibility) | inherent data-quality characteristic |
+| BCBS 239 | non-plausibility checks whose data feed the cash forecast, variance, T-bill ladder or FX VaR: P3 Accuracy & Integrity, P4 Completeness, P5 Timeliness | risk / liquidity numbers the treasurer acts on |
+| SOX / IPE | completeness/validity/accuracy/consistency/uniqueness/integrity checks on vendor invoices, vendors, payables, cash history | completeness & accuracy of data used in a financial control (payments, AP, cash reconciliation) |
+| SR 11-7 | checks whose `used_by` includes a statistical model (AR scorers, survival, cash forecast, sales model, FX VaR) | data quality of model inputs |
+
+The per-check mapping is in `docs/DATA_QUALITY.md`.
+
+**Scoring.** Like industry scorecards: a check's score is its pass rate. Dimension, dataset and overall scores are the
+severity-weighted mean (critical 3, major 2, minor 1) of pass rate x 100, so one bad record in 5,013 costs a fraction of a
+point instead of failing the dimension. Grades: A ≥ 95, B ≥ 90, C ≥ 80, D ≥ 70, else F. Each check still gets a
+pass / warn / fail status against its threshold (critical 100%, major 99%, minor 95%), and critical failures are surfaced
+separately (`overall.n_failed_critical`), so a near-perfect score never hides a held payment.
+
+**Gating** is dataset-aware. Each record gets `dq_score = 1 − Σ failed-check weights` (critical 0.6, major 0.25, minor 0.1).
+- Record-level datasets (invoices, vendor invoices, ...): a critical failure excludes the record from model training and
+  HOLDs its payment (merged with the three-way-match holds, each invoice counted once); `dq_score < 0.8` keeps it with
+  `sample_weight = dq_score`.
+- Aggregated time series (POS daily sales): critical, flagged and missing store-days are IMPUTED with the store's
+  same-weekday median (`score.impute_series`). Record weights do not survive a daily SUM.
+- Bank-change fraud control: one demo vendor (V07) changed its bank details 3 days before the as-of date. `AP-I3` holds its
+  open invoices with "vendor bank details changed 3 days ago — verify by phone before paying"; the Thursday payment run
+  still proposes, without them.
 - Policy: `data_quality` is a soft check. A ladder or payment run is RECOMMEND_ONLY when the overall score is below
-  `min_dq_score` (80) or a critical check fails in a dataset the proposal depends on. Planted vendor exceptions are held,
-  so they don't stop the whole run.
-- Paper intake runs the same AP checks on each uploaded invoice (price vs PO and USDA band, duplicates against the ledger,
-  OCR flags, unknown PO -> HOLD) and returns its `dq_score`.
+  `min_dq_score` (80) or a critical check fails in a dataset the proposal depends on.
+- Paper intake runs the same AP checks on each uploaded invoice and returns its `dq_score`.
 
-**Benchmark** (`uv run python -m engine.quality.bench`) injects realistic meat-ERP errors (x10 decimal slips, lb/kg mix-ups,
-paper re-keys, FK typos, swapped dates) and retrains with and without gating, scored on clean holdout data. At 20% errors,
-gating moves AR on-time AUC from 0.648 to 0.670. POS MAPE is 7.6% ungated and 2.8% when flagged store-days are imputed.
-Down-weighting alone makes it 16.9%, because a 10x slip still dominates a summed daily total. The checklist catches 89% of
-the corrupted records. Ask the agent "How good is our data?".
+**Benchmark** (`uv run python -m engine.quality.bench`) injects realistic ERP errors (x10 decimal slips, lb/kg mix-ups,
+paper re-keys, FK typos, swapped dates), retrains with and without the actual gating policy and scores on clean holdout
+data. At 20% injected errors, gating moves AR on-time AUC 0.648 -> 0.670 and POS forecast MAPE 7.6% -> 2.8% (flagged
+store-days imputed; down-weighting them instead gives 16.9%); the checklist catches 89% of corrupted records. Ask the
+agent "How good is our data?".
 
 ## Guardrails
 

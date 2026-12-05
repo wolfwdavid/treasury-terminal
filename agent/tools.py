@@ -139,7 +139,9 @@ def get_data_quality() -> dict:
             "n_failing": len(bad),
             "gating": {"excluded": {k: v for k, v in g.get("excluded", {}).items() if v},
                        "downweighted": {k: v for k, v in g.get("downweighted", {}).items() if v},
+                       "imputed": {k: v for k, v in g.get("imputed", {}).items() if v},
                        "held_ids": g.get("held_ids", {}), "policy": g.get("policy")},
+            "packs": q.get("packs", []),
             "benchmark_summary": (q.get("benchmark") or {}).get("summary", ""),
             "references": q.get("references", {})}
 

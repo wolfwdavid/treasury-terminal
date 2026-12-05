@@ -19,14 +19,14 @@
    "model": "pos_sales",
    "metric": "MAPE",
    "no_gating": 0.0257,
-   "with_gating": 0.0257
+   "with_gating": 0.0302
   },
   {
    "corruption_pct": 0,
-   "model": "pos_sales_impute_flagged",
+   "model": "pos_sales_downweight_only",
    "metric": "MAPE",
    "no_gating": 0.0257,
-   "with_gating": 0.0302
+   "with_gating": 0.0257
   },
   {
    "corruption_pct": 5,
@@ -47,14 +47,14 @@
    "model": "pos_sales",
    "metric": "MAPE",
    "no_gating": 0.0294,
-   "with_gating": 0.026
+   "with_gating": 0.0294
   },
   {
    "corruption_pct": 5,
-   "model": "pos_sales_impute_flagged",
+   "model": "pos_sales_downweight_only",
    "metric": "MAPE",
    "no_gating": 0.0294,
-   "with_gating": 0.0294
+   "with_gating": 0.026
   },
   {
    "corruption_pct": 10,
@@ -75,14 +75,14 @@
    "model": "pos_sales",
    "metric": "MAPE",
    "no_gating": 0.0978,
-   "with_gating": 0.067
+   "with_gating": 0.0291
   },
   {
    "corruption_pct": 10,
-   "model": "pos_sales_impute_flagged",
+   "model": "pos_sales_downweight_only",
    "metric": "MAPE",
    "no_gating": 0.0978,
-   "with_gating": 0.0291
+   "with_gating": 0.067
   },
   {
    "corruption_pct": 20,
@@ -103,14 +103,14 @@
    "model": "pos_sales",
    "metric": "MAPE",
    "no_gating": 0.0765,
-   "with_gating": 0.1685
+   "with_gating": 0.0284
   },
   {
    "corruption_pct": 20,
-   "model": "pos_sales_impute_flagged",
+   "model": "pos_sales_downweight_only",
    "metric": "MAPE",
    "no_gating": 0.0765,
-   "with_gating": 0.0284
+   "with_gating": 0.1685
   }
  ],
  "recall": [
@@ -619,7 +619,7 @@
    "recall": 0.889
   }
  ],
- "summary": "At 20% injected errors, gating moves AR on-time AUC 0.648 -> 0.670; POS forecast MAPE is 7.6% ungated, 16.9% with dq weights and 2.8% when flagged store-days are imputed instead; the checklist catches 89% of corrupted records.",
- "generated_at": "2026-12-05T18:41:16+00:00",
- "runtime_s": 5.7
+ "summary": "At 20% injected errors, gating moves AR on-time AUC 0.648 -> 0.670 and POS forecast MAPE 7.6% -> 2.8% (flagged store-days imputed; down-weighting them instead gives 16.9%); the checklist catches 89% of corrupted records.",
+ "generated_at": "2026-12-05T19:09:55+00:00",
+ "runtime_s": 11.2
 }

@@ -15,6 +15,13 @@ def discount_apr_pct(discount_pct: float, terms_days: int, discount_days: int) -
     return d / (1 - d) * 365 / (terms_days - discount_days) * 100
 
 
+def _dq_detail(check_ids: list[str], bank_changed_at, asof: date) -> str:
+    if "AP-I3" in check_ids and pd.notna(bank_changed_at):  # vendor bank-change fraud control
+        return (f"vendor bank details changed {(asof - pd.Timestamp(bank_changed_at).date()).days} days ago — "
+                "verify by phone before paying")
+    return "critical data-quality check(s) failed: " + ", ".join(check_ids)
+
+
 def build_ap_schedule(vendors: pd.DataFrame, vendor_invoices: pd.DataFrame, asof, deposit_rate: float,
                       tbill_cey_pct: float, po_prices: dict | None = None,
                       dq_hold: dict[str, list[str]] | None = None) -> pd.DataFrame:
@@ -36,7 +43,7 @@ def build_ap_schedule(vendors: pd.DataFrame, vendor_invoices: pd.DataFrame, asof
             hold = True
             m = {**m, "status": "EXCEPTION", "exceptions": m["exceptions"] + [{
                 "code": "DATA_QUALITY", "amount_at_risk_usd": round(float(inv["amount_usd"]), 2),
-                "detail": "critical data-quality check(s) failed: " + ", ".join(dq_fail)}]}
+                "detail": _dq_detail(dq_fail, vend.get("bank_changed_at"), asof)}]}
         pay = max(payment_date(inv["due_date"]), first_run)         # already-late invoices go on the next run
         pct = float(vend["discount_pct"] or 0)
         eligible = take = False

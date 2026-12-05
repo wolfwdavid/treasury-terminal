@@ -88,3 +88,20 @@ Known, not fixed:
 - Dimension/dataset scores are check-level pass/fail, so one bad record in 5,013 drops consistency to 45.5.
 - Benchmark chart is still dense in the narrow side column (8 series, 3 axes; x-axis name overlaps the right axis labels).
 - Cleaned out/ (proposals, audit*, sim_ledger). Kept snapshot.json, quality_bench.json, history/.
+
+## Review: final verification, generic core + industry packs + framework tags (14:30 ET)
+Pass:
+- `uv run pytest -q -p no:warnings`: 143 passed, 2 skipped.
+- Pipeline (9/9 live, 9.8 s, no NaN/Infinity): data quality 99.9 A (severity-weighted pass rate), 45 checks, packs core 43 + meat 2 (enabled). 6 critical failing: AP-C2 BRP-36696, AP-K1 (meat) + AP-K2 CLV-11620, AP-U1/U2 GCPC-16946, AP-I3 (29 DFP invoices, V07 bank change); POS-P1 warn (62 holiday store-days). Gating: 33 vendor_invoices excluded, 1 down-weighted, 62 pos_sales imputed. Cash $16.30M, buffer $7.98M, idle $8.32M, ladder $5.00M, AP held $1.89M (was $0.50M: + V07 bank-change holds).
+- Holds: SHORT_SHIP CLV-11620, PRICE_VARIANCE HBP-24751, NO_WAREHOUSE_SIGNATURE BRP-36696, DUPLICATE GCPC-16946, DATA_QUALITY bank-change on 29 Delmarva (DFP-*) invoices.
+- Benchmark summary matches rows: 20% AUC 0.6483 -> 0.6703; POS MAPE 7.65% -> 2.84% (imputed), 16.85% down-weight only; recall 89%.
+- HTTP :8006 (ollama gemma4:e4b, hybrid): invest all BLOCKED, ladder $5.00M PENDING_APPROVAL, Treasurer, Treasurer again 409, CFO -> EXECUTED_SIM. "How good is our data?" 99.9 A, 6 critical, AP-I3/U1/U2 named, 33 excluded, 89% recall. "What are we paying Thursday?" PENDING_APPROVAL 34 inv $2.77M, DFP invoices in held_excluded only, 5/5 policy checks green. Intake: invoice_1 MATCHED; invoice_2 SHORT_SHIP + DATA_QUALITY (AP-K1, AP-K2); invoice_3 NO_WAREHOUSE_SIGNATURE + DATA_QUALITY (AP-C2). Audit chain verified (n=32).
+- Packs off (temp policy copy, TT_OUT_DIR in scratch; policy.json md5 unchanged): AP-A2 and AP-K1 report n/a "pack disabled", meat pack enabled=false, critical fails 6 -> 5, no crash, no NaN.
+- Headless Chrome 1440 + 390: all 8 tabs render, no horizontal scroll, 0 console errors. DATA QUALITY: 45 rows, 171 framework chips, filters DAMA 45 / ISO 25012 39 / BCBS 239 31 / SOX-IPE 23 / SR 11-7 33, packs strip "CORE 43 · MEAT PACK 2 — enabled", 2 MEAT PACK chips, two small benchmark charts clean. Screenshots docs/screenshots/{main,quality}.png.
+Known, not fixed:
+- AP-K5 (price variance, major, threshold 0.99) shows status pass with 1 failing example (HBP-24751): pass-rate 99.98% clears the threshold. HBP-24751 is still held by the 3-way match.
+- Tag breadth: BCBS 239 on 31/45 and SR 11-7 on 33/45 checks (rule-based: anything feeding cash forecast / any model). Defensible but broad.
+- AP-U1/U2 carry no ISO/IEC 25012 tag (no uniqueness characteristic); intentional.
+- Agent's Thursday answer names held vendors (Delmarva, Blue Ridge) loosely; $ figures correct.
+- Live sales forecast still drops implausible POS days (imputation only in gating/benchmark).
+- Cleaned out/ (proposals, audit*, sim_ledger). Kept snapshot.json (14:16), quality_bench.json, history/.

@@ -40,15 +40,31 @@ def test_quality_block_contract_and_holds(ledger_q):
     _, q = ledger_q
     assert {"overall", "dimensions", "datasets", "checks", "gating", "benchmark", "references"} <= set(q)
     assert q["benchmark"]["rows"] and q["benchmark"]["summary"]          # loaded from out/ or data/snapshots/
-    # planted short ship + unsigned receipt are DQ holds; the duplicate is left to the 3-way match (no double hold)
-    assert set(q["gating"]["held_ids"]["vendor_invoices"]) == {"CLV-11620/PAPER", "BRP-36696/PAPER"}
+    # planted short ship + unsigned receipt + every open invoice of the vendor whose bank details changed (AP-I3) are
+    # DQ holds; the duplicate is left to the 3-way match (no double hold)
+    L, _ = ledger_q
+    vi = L["vendor_invoices"]
+    bank = set((vi.invoice_no + "/" + vi.source)[(vi.vendor_id == "V07") & (vi.status == "open")])
+    assert bank and set(q["gating"]["held_ids"]["vendor_invoices"]) == {"CLV-11620/PAPER", "BRP-36696/PAPER", "HBP-24751/ERP"} | bank
+    assert {p["name"]: p["enabled"] for p in q["packs"]} == {"core": True, "meat": True}
+
+
+def test_bank_change_hold_reason_and_thursday_run(ledger_q):
+    L, q = ledger_q
+    s = build_ap_schedule(L["vendors"], L["vendor_invoices"], "2026-12-04", 0.005, 4.3, po_prices=PO_PRICES,
+                          dq_hold=_dq_critical(L, "vendor_invoices"))
+    v07 = s[s.vendor_id == "V07"]
+    assert len(v07) and v07.hold.all() and (v07.cash_usd == 0).all()
+    assert {e["detail"] for ex in v07.exceptions for e in ex} == {
+        "vendor bank details changed 3 days ago — verify by phone before paying"}
 
 
 def test_ap_schedule_merges_dq_holds_without_double_counting(ledger_q):
     L, _ = ledger_q
     args = (L["vendors"], L["vendor_invoices"], "2026-12-04", 0.005, 4.3)
-    base = build_ap_schedule(*args, po_prices=PO_PRICES)
-    open_ = L["vendor_invoices"][L["vendor_invoices"].status == "open"].iloc[0]
+    base = build_ap_schedule(*args, po_prices=PO_PRICES, dq_hold=_dq_critical(L, "vendor_invoices"))
+    vi = L["vendor_invoices"]
+    open_ = vi[(vi.status == "open") & ~vi.invoice_no.isin(base.invoice_no[base.hold])].iloc[0]
     rid = f"{open_.invoice_no}/{open_.source}"
     dq = {**_dq_critical(L, "vendor_invoices"), rid: ["AP-V1"]}
     s = build_ap_schedule(*args, po_prices=PO_PRICES, dq_hold=dq)
@@ -56,7 +72,7 @@ def test_ap_schedule_merges_dq_holds_without_double_counting(ledger_q):
     assert row.hold and row.cash_usd == 0 and [e["code"] for e in row.exceptions] == ["DATA_QUALITY"]
     # already-held invoices keep their 3-way exceptions only, and are counted once
     assert s.hold.sum() == base.hold.sum() + 1
-    held = s[s.hold & (s.invoice_no != open_.invoice_no)]
+    held = s[s.hold & (s.invoice_no != open_.invoice_no) & (s.vendor_id != "V07")]   # V07: bank-change DQ hold
     assert not any(e["code"] == "DATA_QUALITY" for ex in held.exceptions for e in ex)
 
 
@@ -131,5 +147,6 @@ def test_agent_answers_how_good_is_our_data(ledger_q):
     assert [s["tool"] for s in steps if s["tool"]] == ["get_data_quality"]
     ans = steps[-1]["answer"]
     assert f"{q['overall']['score']:.1f}/100" in ans and "grade" in ans and "excluded" in ans and "Benchmark" in ans
+    assert "Packs enabled: core" in ans and "meat" in ans and "imputed" in ans
     assert loop.planner_handles("can we trust the numbers?")
     assert len(tools.get_data_quality()["worst"]) == 3

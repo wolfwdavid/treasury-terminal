@@ -48,55 +48,54 @@
 - Card settlement and check-clearing times are industry norms, not sourced.
 - Prices and line numbers come from the research agents. I did not re-fetch the prices or run the tests.
 
-I edited no files. The main risk: fixes 1 and 3 change the demo's numbers, so update the expected values in the snapshot tests before 3:15.
-
 ## Implemented checklist
 
-Generated from `engine.quality.CHECKS` (44 checks). Pass thresholds: critical 100%, major 99%, minor 95% of records; a non-critical check within 5 points of its threshold is a warning.
+Generated from `engine.quality.CHECKS` (45 checks: 43 core, 2 in the `meat` pack). Pass thresholds: critical 100%, major 99%, minor 95% of records; a non-critical check within 5 points of its threshold is a warning. Checks of a pack not listed in `policy.json` `industry_packs` report `n/a` with reason "pack disabled".
 
-| ID | Dataset | Dimension | Severity | Rule | Gates |
-|---|---|---|---|---|---|
-| AR-C1 | invoices | completeness | major | Every AR invoice has id, customer, currency, amount, issue and due date. | lr, beta, surv, rules, ens, cash_forecast, trends |
-| CU-C1 | customers | completeness | major | Customer has name, currency, terms and credit limit. | lr, beta, surv, rules, ens, cash_forecast, trends |
-| VN-C1 | vendors | completeness | major | Vendor has name, terms and remit address. | ap_schedule, payment_run, run_rate, cash_forecast |
-| AP-C1 | vendor_invoices | completeness | major | Vendor invoice has number, vendor, PO, dates, amount and line items. | ap_schedule, payment_run, run_rate, cash_forecast |
-| AP-C2 | vendor_invoices | completeness | critical | Receiving ticket signed by both warehouse and driver. | payment_run, ap_schedule |
-| POS-C1 | pos_sales | completeness | major | Every store reports every day (no missing store-days). | sales_model, cash_forecast |
-| CH-C1 | cash_history | completeness | major | Daily balance history has no missing days. | variance, cash_forecast, trends |
-| MK-C1 | market | completeness | minor | Every market source fetched live this run (not cached). | tbill_ladder, fx_var, discount_hurdle, ap_price_check |
-| AR-V1 | invoices | validity | critical | Amount is positive and due date is on or after issue date. | lr, beta, surv, rules, ens, cash_forecast, trends |
-| AR-V2 | invoices | validity | critical | Paid date is never before the issue date. | lr, beta, surv, rules, ens, cash_forecast, trends |
-| AR-V3 | invoices | validity | major | Currency is one of USD/EUR/GBP/JPY. | fx_var, cash_forecast |
-| CU-V1 | customers | validity | major | Terms are 30/45/60 days, credit limit > 0, known currency. | lr, beta, surv, rules, ens, cash_forecast, trends |
-| VN-V1 | vendors | validity | major | Terms 1-120 days; discount 0-10% with a window shorter than terms. | ap_schedule, discount_hurdle |
-| AP-V1 | vendor_invoices | validity | critical | Amount is positive and due date is on or after invoice date. | ap_schedule, payment_run, run_rate, cash_forecast |
-| AP-V2 | vendor_invoices | validity | major | Paid date is never before the invoice date. | run_rate, cash_forecast |
-| POS-V1 | pos_sales | validity | critical | Sales >= 0, card share in [0,1], card settle date on/after sale date. | sales_model, cash_forecast |
-| CH-V1 | cash_history | validity | critical | Balance is a finite number. | variance, cash_forecast |
-| PY-V1 | payables | validity | critical | Amount > 0, due date present, category in the allowed list. | cash_forecast |
-| AR-A1 | invoices | accuracy | major | USD amount equals invoice amount x FX rate at issue (within 0.5%). | fx_var, cash_forecast, lr |
-| AP-A1 | vendor_invoices | accuracy | critical | Sum of lines (lb x $/lb) equals invoice total within $0.01. | ap_schedule, payment_run, run_rate, cash_forecast |
-| AP-A2 | vendor_invoices | accuracy | major | Beef/pork $/lb within the USDA cutout band (beef 1.0-3.5x choice cutout, pork 1.5-8x pork cutout). | payment_run, run_rate, ap_price_check |
-| PY-A1 | payables | accuracy | minor | USD items: amount_usd equals amount. | cash_forecast |
-| AR-K1 | invoices | consistency | major | Due date minus issue date equals the customer's agreed terms. | lr, beta, surv, rules, ens, cash_forecast, trends |
-| AP-K1 | vendor_invoices | consistency | critical | Received weight within +-3% of PO weight (catch weight). | payment_run, ap_schedule, run_rate |
-| AP-K2 | vendor_invoices | consistency | critical | Billed weight does not exceed received weight (+3%). | payment_run, ap_schedule |
-| AP-K3 | vendor_invoices | consistency | major | Due date minus invoice date equals the vendor master terms. | ap_schedule, cash_forecast |
-| AP-K4 | vendor_invoices | consistency | minor | Payments happen only on Tuesday/Thursday runs (policy). | run_rate, variance |
-| AR-T1 | invoices | timeliness | major | No issue or paid date is later than the as-of date. | lr, beta, surv, rules, ens, cash_forecast, trends |
-| AP-T1 | vendor_invoices | timeliness | minor | Invoice dated within 5 days of receipt. | run_rate, cash_forecast |
-| MK-T1 | market | timeliness | major | Every market source's data date is fresh (USDA cutout <= 3 business days). | tbill_ladder, fx_var, discount_hurdle, ap_price_check |
-| AR-U1 | invoices | uniqueness | critical | Invoice id is unique. | lr, beta, surv, rules, ens, cash_forecast, trends |
-| CU-U1 | customers | uniqueness | critical | Customer id is unique. | lr, beta, surv, rules, ens, cash_forecast, trends |
-| VN-U1 | vendors | uniqueness | critical | Vendor id is unique. | ap_schedule, payment_run, run_rate, cash_forecast |
-| AP-U1 | vendor_invoices | uniqueness | critical | Vendor invoice number appears once across ERP and paper. | payment_run, ap_schedule |
-| AP-U2 | vendor_invoices | uniqueness | critical | No two invoices share vendor + amount + invoice date. | payment_run, ap_schedule |
-| POS-U1 | pos_sales | uniqueness | critical | One row per store per day. | sales_model, cash_forecast |
-| AR-I1 | invoices | integrity | critical | Invoice customer exists in the customer master. | lr, beta, surv, rules, ens, cash_forecast, trends |
-| AP-I1 | vendor_invoices | integrity | critical | Invoice vendor exists in the vendor master. | ap_schedule, payment_run, run_rate, cash_forecast |
-| AP-I2 | vendor_invoices | integrity | critical | Invoice references a valid PO number. | payment_run, ap_schedule |
-| AP-I3 | vendor_invoices | integrity | critical | Open invoices of a vendor whose bank details changed in the last 30 days are held. | payment_run |
-| AR-P1 | invoices | plausibility | minor | Invoice size within 4 robust z of the customer's usual size. | lr, rules, cash_forecast |
-| POS-P1 | pos_sales | plausibility | major | Daily sales within 4 robust z of the store's same-weekday median. | sales_model, cash_forecast |
-| CH-P1 | cash_history | plausibility | minor | Daily balance change within 8 robust z of typical moves. | variance |
-| MK-P1 | market | plausibility | critical | Rates 0-15%, FX spot in sane ranges, USDA cutout beef $150-600/cwt and pork $50-200/cwt. | tbill_ladder, fx_var, discount_hurdle, ap_price_check |
+| ID | Pack | Dataset | Dimension | Severity | Rule | Frameworks | Gates |
+|---|---|---|---|---|---|---|---|
+| AR-C1 | core | invoices | completeness | major | Every AR invoice has id, customer, currency, amount, issue and due date. | DAMA: Completeness; ISO 25012: Completeness; BCBS 239: Principle 4 Completeness; SR 11-7 | lr, beta, surv, rules, ens, cash_forecast, trends |
+| AR-V1 | core | invoices | validity | critical | Amount is positive and due date is on or after issue date. | DAMA: Validity; ISO 25012: Accuracy (syntactic); BCBS 239: Principle 3 Accuracy & Integrity; SR 11-7 | lr, beta, surv, rules, ens, cash_forecast, trends |
+| AR-V2 | core | invoices | validity | critical | Paid date is never before the issue date. | DAMA: Validity; ISO 25012: Accuracy (syntactic); BCBS 239: Principle 3 Accuracy & Integrity; SR 11-7 | lr, beta, surv, rules, ens, cash_forecast, trends |
+| AR-V3 | core | invoices | validity | major | Currency is one of USD/EUR/GBP/JPY. | DAMA: Validity; ISO 25012: Accuracy (syntactic); BCBS 239: Principle 3 Accuracy & Integrity; SR 11-7 | fx_var, cash_forecast |
+| AR-I1 | core | invoices | integrity | critical | Invoice customer exists in the customer master. | DAMA: Integrity; ISO 25012: Consistency (referential integrity); BCBS 239: Principle 3 Accuracy & Integrity; SR 11-7 | lr, beta, surv, rules, ens, cash_forecast, trends |
+| AR-K1 | core | invoices | consistency | major | Due date minus issue date equals the customer's agreed terms. | DAMA: Consistency; ISO 25012: Consistency; BCBS 239: Principle 3 Accuracy & Integrity; SR 11-7 | lr, beta, surv, rules, ens, cash_forecast, trends |
+| AR-A1 | core | invoices | accuracy | major | USD amount equals invoice amount x FX rate at issue (within 0.5%). | DAMA: Accuracy; ISO 25012: Accuracy (semantic); BCBS 239: Principle 3 Accuracy & Integrity; SR 11-7 | fx_var, cash_forecast, lr |
+| AR-T1 | core | invoices | timeliness | major | No issue or paid date is later than the as-of date. | DAMA: Timeliness; ISO 25012: Currentness; BCBS 239: Principle 5 Timeliness; SR 11-7 | lr, beta, surv, rules, ens, cash_forecast, trends |
+| AR-U1 | core | invoices | uniqueness | critical | Invoice id is unique. | DAMA: Uniqueness; BCBS 239: Principle 3 Accuracy & Integrity; SR 11-7 | lr, beta, surv, rules, ens, cash_forecast, trends |
+| AR-P1 | core | invoices | plausibility | minor | Invoice size within 4 robust z of the customer's usual size. | DAMA: Reasonability; ISO 25012: Credibility; SR 11-7 | lr, rules, cash_forecast |
+| CU-C1 | core | customers | completeness | major | Customer has name, currency, terms and credit limit. | DAMA: Completeness; ISO 25012: Completeness; BCBS 239: Principle 4 Completeness; SR 11-7 | lr, beta, surv, rules, ens, cash_forecast, trends |
+| CU-V1 | core | customers | validity | major | Terms are 30/45/60 days, credit limit > 0, known currency. | DAMA: Validity; ISO 25012: Accuracy (syntactic); BCBS 239: Principle 3 Accuracy & Integrity; SR 11-7 | lr, beta, surv, rules, ens, cash_forecast, trends |
+| CU-U1 | core | customers | uniqueness | critical | Customer id is unique. | DAMA: Uniqueness; BCBS 239: Principle 3 Accuracy & Integrity; SR 11-7 | lr, beta, surv, rules, ens, cash_forecast, trends |
+| VN-C1 | core | vendors | completeness | major | Vendor has name, terms and remit address. | DAMA: Completeness; ISO 25012: Completeness; BCBS 239: Principle 4 Completeness; SOX/IPE; SR 11-7 | ap_schedule, payment_run, run_rate, cash_forecast |
+| VN-V1 | core | vendors | validity | major | Terms 1-120 days; discount 0-10% with a window shorter than terms. | DAMA: Validity; ISO 25012: Accuracy (syntactic); SOX/IPE | ap_schedule, discount_hurdle |
+| VN-U1 | core | vendors | uniqueness | critical | Vendor id is unique. | DAMA: Uniqueness; BCBS 239: Principle 3 Accuracy & Integrity; SOX/IPE; SR 11-7 | ap_schedule, payment_run, run_rate, cash_forecast |
+| AP-C1 | core | vendor_invoices | completeness | major | Vendor invoice has number, vendor, PO, dates, amount and line items. | DAMA: Completeness; ISO 25012: Completeness; BCBS 239: Principle 4 Completeness; SOX/IPE; SR 11-7 | ap_schedule, payment_run, run_rate, cash_forecast |
+| AP-C2 | core | vendor_invoices | completeness | critical | Receiving ticket signed by both warehouse and driver. | DAMA: Completeness; ISO 25012: Completeness; SOX/IPE | payment_run, ap_schedule |
+| AP-V1 | core | vendor_invoices | validity | critical | Amount is positive and due date is on or after invoice date. | DAMA: Validity; ISO 25012: Accuracy (syntactic); BCBS 239: Principle 3 Accuracy & Integrity; SOX/IPE; SR 11-7 | ap_schedule, payment_run, run_rate, cash_forecast |
+| AP-V2 | core | vendor_invoices | validity | major | Paid date is never before the invoice date. | DAMA: Validity; ISO 25012: Accuracy (syntactic); BCBS 239: Principle 3 Accuracy & Integrity; SOX/IPE; SR 11-7 | run_rate, cash_forecast |
+| AP-A1 | core | vendor_invoices | accuracy | critical | Sum of lines (lb x $/lb) equals invoice total within $0.01. | DAMA: Accuracy; ISO 25012: Accuracy (semantic); BCBS 239: Principle 3 Accuracy & Integrity; SOX/IPE; SR 11-7 | ap_schedule, payment_run, run_rate, cash_forecast |
+| AP-A2 | meat | vendor_invoices | accuracy | major | Beef/pork $/lb within the USDA cutout band (beef 1.0-3.5x choice cutout, pork 1.5-8x pork cutout). | DAMA: Accuracy; ISO 25012: Accuracy (semantic); SOX/IPE | payment_run, run_rate, ap_price_check |
+| AP-K1 | meat | vendor_invoices | consistency | critical | Received weight within +-3% of PO weight (catch weight). | DAMA: Consistency; ISO 25012: Consistency; SOX/IPE | payment_run, ap_schedule, run_rate |
+| AP-K2 | core | vendor_invoices | consistency | critical | Billed weight does not exceed received weight (+3%). | DAMA: Consistency; ISO 25012: Consistency; SOX/IPE | payment_run, ap_schedule |
+| AP-K3 | core | vendor_invoices | consistency | major | Due date minus invoice date equals the vendor master terms. | DAMA: Consistency; ISO 25012: Consistency; BCBS 239: Principle 3 Accuracy & Integrity; SOX/IPE; SR 11-7 | ap_schedule, cash_forecast |
+| AP-K5 | core | vendor_invoices | consistency | major | Billed unit price within 2% of the PO contract price (PRICE_VARIANCE). | DAMA: Consistency; ISO 25012: Consistency; SOX/IPE | payment_run, ap_schedule, run_rate |
+| AP-K4 | core | vendor_invoices | consistency | minor | Payments happen only on Tuesday/Thursday runs (policy). | DAMA: Consistency; ISO 25012: Consistency; BCBS 239: Principle 3 Accuracy & Integrity; SOX/IPE | run_rate, variance |
+| AP-U1 | core | vendor_invoices | uniqueness | critical | Vendor invoice number appears once across ERP and paper. | DAMA: Uniqueness; SOX/IPE | payment_run, ap_schedule |
+| AP-U2 | core | vendor_invoices | uniqueness | critical | No two invoices share vendor + amount + invoice date. | DAMA: Uniqueness; SOX/IPE | payment_run, ap_schedule |
+| AP-I1 | core | vendor_invoices | integrity | critical | Invoice vendor exists in the vendor master. | DAMA: Integrity; ISO 25012: Consistency (referential integrity); BCBS 239: Principle 3 Accuracy & Integrity; SOX/IPE; SR 11-7 | ap_schedule, payment_run, run_rate, cash_forecast |
+| AP-I2 | core | vendor_invoices | integrity | critical | Invoice references a valid PO number. | DAMA: Integrity; ISO 25012: Consistency (referential integrity); SOX/IPE | payment_run, ap_schedule |
+| AP-I3 | core | vendor_invoices | integrity | critical | Open invoices of a vendor whose bank details changed in the last 30 days are held. | DAMA: Integrity; ISO 25012: Consistency (referential integrity); SOX/IPE | payment_run |
+| AP-T1 | core | vendor_invoices | timeliness | minor | Invoice dated within 5 days of receipt. | DAMA: Timeliness; ISO 25012: Currentness; BCBS 239: Principle 5 Timeliness; SR 11-7 | run_rate, cash_forecast |
+| POS-V1 | core | pos_sales | validity | critical | Sales >= 0, card share in [0,1], card settle date on/after sale date. | DAMA: Validity; ISO 25012: Accuracy (syntactic); BCBS 239: Principle 3 Accuracy & Integrity; SR 11-7 | sales_model, cash_forecast |
+| POS-C1 | core | pos_sales | completeness | major | Every store reports every day (no missing store-days). | DAMA: Completeness; ISO 25012: Completeness; BCBS 239: Principle 4 Completeness; SR 11-7 | sales_model, cash_forecast |
+| POS-U1 | core | pos_sales | uniqueness | critical | One row per store per day. | DAMA: Uniqueness; BCBS 239: Principle 3 Accuracy & Integrity; SR 11-7 | sales_model, cash_forecast |
+| POS-P1 | core | pos_sales | plausibility | major | Daily sales within 4 robust z of the store's same-weekday median. | DAMA: Reasonability; ISO 25012: Credibility; SR 11-7 | sales_model, cash_forecast |
+| CH-C1 | core | cash_history | completeness | major | Daily balance history has no missing days. | DAMA: Completeness; ISO 25012: Completeness; BCBS 239: Principle 4 Completeness; SOX/IPE; SR 11-7 | variance, cash_forecast, trends |
+| CH-V1 | core | cash_history | validity | critical | Balance is a finite number. | DAMA: Validity; ISO 25012: Accuracy (syntactic); BCBS 239: Principle 3 Accuracy & Integrity; SOX/IPE; SR 11-7 | variance, cash_forecast |
+| CH-P1 | core | cash_history | plausibility | minor | Daily balance change within 8 robust z of typical moves. | DAMA: Reasonability; ISO 25012: Credibility | variance |
+| PY-V1 | core | payables | validity | critical | Amount > 0, due date present, category in the allowed list. | DAMA: Validity; ISO 25012: Accuracy (syntactic); BCBS 239: Principle 3 Accuracy & Integrity; SOX/IPE; SR 11-7 | cash_forecast |
+| PY-A1 | core | payables | accuracy | minor | USD items: amount_usd equals amount. | DAMA: Accuracy; ISO 25012: Accuracy (semantic); BCBS 239: Principle 3 Accuracy & Integrity; SOX/IPE; SR 11-7 | cash_forecast |
+| MK-T1 | core | market | timeliness | major | Every market source's data date is fresh (USDA cutout <= 3 business days). | DAMA: Timeliness; ISO 25012: Currentness; BCBS 239: Principle 5 Timeliness; SR 11-7 | tbill_ladder, fx_var, discount_hurdle, ap_price_check |
+| MK-C1 | core | market | completeness | minor | Every market source fetched live this run (not cached). | DAMA: Completeness; ISO 25012: Completeness; BCBS 239: Principle 4 Completeness; SR 11-7 | tbill_ladder, fx_var, discount_hurdle, ap_price_check |
+| MK-P1 | core | market | plausibility | critical | Rates 0-15%, FX spot in sane ranges, USDA cutout beef $150-600/cwt and pork $50-200/cwt. | DAMA: Reasonability; ISO 25012: Credibility; SR 11-7 | tbill_ladder, fx_var, discount_hurdle, ap_price_check |
