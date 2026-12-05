@@ -1,0 +1,14 @@
+{
+  "max_single_action_usd": 2000000,
+  "auto_execute_below_usd": 200000,
+  "two_approver_above_usd": 250000,
+  "daily_agent_limit_usd": 5000000,
+  "min_buffer_weeks": 2,
+  "allowed_instruments": ["TBILL_4W", "TBILL_8W", "TBILL_13W", "MMF", "DEPOSIT"],
+  "max_tenor_weeks": 13,
+  "max_low_conf_ar_share": 0.35,
+  "max_data_staleness_bdays": 5,
+  "deposit_rate": 0.005,
+  "auto_collection_max_usd": 50000,
+  "dry_run": true
+}
