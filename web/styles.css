@@ -90,6 +90,7 @@ h2::before { content:""; width:6px; height:6px; background:var(--accent); }
 
 /* KPIs */
 .kpis { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.kpis .kpi:last-child:nth-child(odd) { grid-column:span 2; }
 .kpi .v { font:700 18px var(--sans); }
 .kpi .s { font-size:9px; color:var(--dim); }
 .gauge { margin-bottom:8px; }

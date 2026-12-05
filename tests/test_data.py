@@ -183,3 +183,36 @@ def test_live_tbills():
         pytest.skip("Treasury unreachable")
     for k in ("4w", "13w", "26w"):
         assert 0 < m["tbills"][k]["cey"] < 15
+
+
+# ---------------------------------------------------------------- meat reference data (USDA LMR + FRED)
+def test_usda_parsers_take_latest_and_strip_commas():
+    beef = json.dumps({"results": [
+        {"report_date": "12/03/2026", "choice_600_900_current": "1,360.10", "select_600_900_current": "350.00"},
+        {"report_date": "12/04/2026", "choice_600_900_current": "363.59", "select_600_900_current": "348.69"},
+        {"report_date": "12/02/2026", "choice_600_900_current": None, "select_600_900_current": "1.0"}]})  # blank -> dropped
+    piece, d = market._p_usda_beef(beef)
+    assert d == piece["report_date"] == "2026-12-04"
+    assert (piece["beef_choice_cwt"], piece["beef_select_cwt"]) == (363.59, 348.69)
+    assert piece["beef_hist"] == [{"date": "2026-12-03", "value": 1360.10}, {"date": "2026-12-04", "value": 363.59}]
+    pork, d = market._p_usda_pork(json.dumps({"results": [{"report_date": "12/04/2026", "pork_carcass": "68.54"}]}))
+    assert pork == {"pork_cutout_cwt": 68.54} and d == "2026-12-04"
+    with pytest.raises(IndexError):  # no report in the window -> caller falls back to cache/snapshot
+        market._p_usda_pork(json.dumps({"results": []}))
+
+
+def test_meat_snapshot_fallback_and_json(monkeypatch, tmp_path):
+    monkeypatch.setattr(httpx.Client, "send", lambda *a, **k: (_ for _ in ()).throw(httpx.ConnectError("offline")))
+    monkeypatch.setattr(market, "RAW_DIR", tmp_path)
+    snap = market.load_snapshot()
+    m = market.fetch_all(timeout=0.5)
+    assert m["meat"] == snap["meat"]
+    src = {s["key"]: s for s in m["sources"]}
+    assert {"usda_beef", "usda_pork", "fred_meat"} <= set(src) and not src["usda_beef"]["ok"]
+    meat = m["meat"]
+    assert 100 < meat["beef_choice_cwt"] < 1000 and 20 < meat["pork_cutout_cwt"] < 300
+    assert meat["beef_choice_cwt"] >= meat["beef_select_cwt"]  # Choice trades over Select
+    assert set(meat["fred"]) == set(market.FRED_MEAT) and all(v["value"] > 0 for v in meat["fred"].values())
+    j = market.to_json(m)
+    assert j["meat"]["report_date"] == meat["report_date"] and len(j["spark"]["BEEF"]) == len(meat["beef_hist"]) > 20
+    assert j["trends"]["BEEF"]["dir"] in {"up", "down", "flat"}

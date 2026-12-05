@@ -3,7 +3,7 @@
 (function () {
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const usd = (n) => (n == null ? '—' : '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-  const ACTION = { NO_WAREHOUSE_SIGNATURE: 'HOLD', NO_DRIVER_SIGNATURE: 'HOLD', DUPLICATE: 'BLOCK', SHORT_SHIP: 'SHORT PAY', PRICE_VARIANCE: 'SHORT PAY' };
+  const ACTION = { NO_WAREHOUSE_SIGNATURE: 'HOLD', NO_DRIVER_SIGNATURE: 'HOLD', DUPLICATE: 'BLOCK', SHORT_SHIP: 'SHORT PAY', PRICE_VARIANCE: 'SHORT PAY', UNKNOWN_PO: 'HOLD', OCR_FLAG: 'HOLD', DATA_QUALITY: 'HOLD' };
 
   function mount(el) {
     el.classList.add('intake');
@@ -75,7 +75,7 @@
       }
     };
 
-    function render({ extraction: x, match, due_date, pay_date, assumptions }) {
+    function render({ extraction: x, match, due_date, pay_date, assumptions, dq }) {
       const sig = (b) => (b ? '<span class="up">SIGNED</span>' : '<span class="down">EMPTY</span>');
       const rows = [
         ['Vendor', esc(x.vendor)], ['Invoice no', esc(x.invoice_no)], ['PO no', esc(x.po_no)],
@@ -93,6 +93,9 @@
         <div class="intake-match"><span class="chip ${chipCls}">${esc(m.status)}</span>
           ${m.payable_amount_usd != null ? `<span class="dim">${m.status === 'MATCHED' ? 'payable' : 'payable once cleared'}</span> ${usd(m.payable_amount_usd)}` : ''}</div>
         ${exc ? `<ul class="intake-exc">${exc}</ul>` : ''}
+        ${dq ? `<div class="intake-match"><span class="chip ${dq.critical ? 'down' : dq.dq_score < 0.8 ? 'warn' : 'up'}">DQ ${dq.dq_score == null ? '—' : Math.round(dq.dq_score * 100)}</span>
+          <span class="dim">${(dq.failed || []).length ? (dq.failed || []).length + ' data-quality check(s) failed' : 'all AP data-quality checks pass'}</span></div>
+          ${(dq.failed || []).length ? `<ul class="intake-exc ${dq.critical ? '' : 'warn'}">${dq.failed.map((f) => `<li>${esc(f.id)} <b>${esc(f.severity)}</b> ${esc(f.dimension)} <span class="dim">${esc(f.rule)}</span></li>`).join('')}</ul>` : ''}` : ''}
         ${(x.flags || []).length ? `<ul class="intake-exc warn">${x.flags.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
         <table class="intake-fields">${rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>
         <table class="intake-lines"><tr><th>SKU</th><th>Item</th><th class="r">lb</th><th class="r">$/lb</th><th class="r">Amount</th></tr>${lines}</table>

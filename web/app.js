@@ -88,6 +88,8 @@ function renderKpis() {
     ['DSO / ADD', `${num(k.dso, 1)} / ${num(k.add, 1)}`, `best-possible ${num(k.bpdso, 1)}`],
     ['Next Payment Run', usd(k.next_payment_run_usd), k.next_payment_run_date ?? '—'],
     ['AP On Hold', usd(k.ap_held_usd), `POS 7d ${usd(k.pos_7d_sales)}`],
+    ['Data Quality', ok(k.dq_score) ? `${num(k.dq_score, 0)} · ${k.dq_grade ?? '—'}` : '—',
+      `${S.snap.quality?.overall?.n_failed_critical ?? '—'} critical checks failing`],
   ];
   $('kpis').innerHTML = cells.map(([l, v, s]) => `<div class="kpi"><div class="lbl">${l}</div><div class="v">${esc(v)}</div><div class="s">${esc(s)}</div></div>`).join('');
 }
@@ -132,7 +134,7 @@ function renderRates() {
 
 /* ---------------- center tabs ---------------- */
 function renderTab() {
-  ({ forecast: renderForecast, payables: renderPayables, intake: renderIntake, scores: renderScores, variance: renderVariance, fx: renderFx, audit: renderAudit })[S.tab]?.();
+  ({ forecast: renderForecast, payables: renderPayables, intake: renderIntake, quality: renderQuality, scores: renderScores, variance: renderVariance, fx: renderFx, audit: renderAudit })[S.tab]?.();
 }
 
 function renderForecast() {
@@ -196,7 +198,7 @@ function openDrawer(customerId, invoiceId) {
   if (cust) Charts.cusum('ch-cusum', cust); else $('ch-cusum').textContent = 'No trend history for this customer';
 }
 
-const REASON = { NO_WAREHOUSE_SIGNATURE: 'NO WAREHOUSE SIGNATURE', NO_DRIVER_SIGNATURE: 'NO DRIVER SIGNATURE', DUPLICATE: 'DUPLICATE', SHORT_SHIP: 'SHORT SHIP', PRICE_VARIANCE: 'PRICE VARIANCE' };
+const REASON = { NO_WAREHOUSE_SIGNATURE: 'NO WAREHOUSE SIGNATURE', NO_DRIVER_SIGNATURE: 'NO DRIVER SIGNATURE', DUPLICATE: 'DUPLICATE', SHORT_SHIP: 'SHORT SHIP', PRICE_VARIANCE: 'PRICE VARIANCE', DATA_QUALITY: 'DATA QUALITY' };
 function renderPayables() {
   const p = S.snap.payables ?? {}, t = p.totals ?? {}, inv = p.invoices ?? [];
   $('ap-head').innerHTML = [['Open AP', usd(t.open_usd)], ['On hold', usd(t.held_usd)], ['Next run', usd(t.next_run_usd)],
@@ -218,6 +220,12 @@ function renderPayables() {
     disc.map(i => { const d = i.discount; return `<tr><td>${esc(i.invoice_no)}</td><td>${esc(i.vendor)}</td><td class="n">${usd(i.amount_usd)}</td><td>${esc(d.deadline)}</td>
       <td class="n">${ok(d.annualized_pct) ? `${num(d.annualized_pct)}%` : '—'}</td><td class="n">${usd(d.saving_usd)}</td>
       <td class="${d.take ? 'up' : 'dim'}">${d.take ? 'TAKE' : !d.eligible ? 'WINDOW CLOSED' : i.hold ? 'ON HOLD' : 'PASS'}</td></tr>`; }).join('') + '</tbody>';
+}
+function renderQuality() {
+  const el = $('quality-mount');
+  if (!window.QualityPanel) return;
+  if (!el.dataset.mounted) { window.QualityPanel.mount(el, S.snap); el.dataset.mounted = '1'; }
+  else window.QualityPanel.update(S.snap);
 }
 function renderIntake() {
   const el = $('intake-mount');
@@ -400,7 +408,7 @@ $('drawer-close').onclick = () => { $('drawer').hidden = true; };
 $('drawer').addEventListener('click', e => { if (e.target.id === 'drawer') $('drawer').hidden = true; });
 addEventListener('keydown', e => { if (e.key === 'Escape') $('drawer').hidden = true; });
 $('agent-form').addEventListener('submit', e => { e.preventDefault(); const i = $('agent-input'); askAgent(i.value); i.value = ''; });
-$('chips').innerHTML = ["Invest all our idle cash", "What are we paying Thursday?", "Should we take early-pay discounts?", "Which customers are slipping?", "Chase overdue invoices", "What's our FX risk?"]
+$('chips').innerHTML = ["Invest all our idle cash", "What are we paying Thursday?", "Should we take early-pay discounts?", "Which customers are slipping?", "Chase overdue invoices", "What's our FX risk?", "How good is our data?"]
   .map(q => `<button type="button">${esc(q)}</button>`).join('');
 $('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) askAgent(b.textContent); });
 $('proposals').addEventListener('click', e => { const b = e.target.closest('button[data-act]'); if (b) actOnProposal(b.closest('.card'), b.dataset.act); });

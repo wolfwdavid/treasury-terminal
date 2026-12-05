@@ -25,10 +25,26 @@ def _logit(p):
     return np.log(p / (1 - p))
 
 
-def _fit_all(F, y, inv, asof):
-    """Fit the three feature scorers on labelled rows and the TTP on data known at `asof`."""
-    return ([LogisticScorer().fit(F, y), BetaBinomScorer().fit(F, y), RulesScorer().fit(F, y)],
-            survival.fit_ttp(inv, asof))
+def _fit_all(F, y, inv, asof, dq_w=None):
+    """Fit the three feature scorers on labelled rows and the TTP on data known at `asof`.
+    dq_w: per-invoice data-quality training weight (0 = critical failure, excluded); None = all 1."""
+    if dq_w is None or (dq_w == 1).all():
+        return ([LogisticScorer().fit(F, y), BetaBinomScorer().fit(F, y), RulesScorer().fit(F, y)],
+                survival.fit_ttp(inv, asof))
+    keep = dq_w.reindex(F.index).fillna(1.0)
+    F, y, sw = F[keep > 0], y[keep > 0], keep[keep > 0].to_numpy()
+    return ([LogisticScorer().fit(F, y, sw), BetaBinomScorer().fit(F, y, sw), RulesScorer().fit(F, y, sw)],
+            survival.fit_ttp(inv, asof, weights=dq_w))
+
+
+def dq_weights(ledger, inv: pd.DataFrame) -> pd.Series | None:
+    """Training weight per invoice from the DQ gate: critical fail -> 0, dq_score < 0.8 -> dq_score, else 1."""
+    rs = (ledger.get("dq") or {}).get("invoices")
+    if rs is None:
+        return None
+    from engine.quality import gate
+    _, w, _ = gate(inv, rs, "invoices")
+    return w.reindex(inv.index).fillna(0.0)
 
 
 def _predict(scorers, ttp, F, inv, age):
@@ -74,7 +90,8 @@ def score_open_book(ledger: Ledger, asof=ASOF):
     y_cut, y_now = labels(inv, cutoff), labels(inv, asof)
     tr = y_cut.notna()
     ho = (inv.due_date > cutoff) & (inv.due_date <= asof - pd.Timedelta(days=HOLDOUT_DUE_DAYS[1])) & y_now.notna()
-    scorers, ttp_cut = _fit_all(F[tr], y_cut[tr], inv, cutoff)
+    dq_w = dq_weights(ledger, inv)
+    scorers, ttp_cut = _fit_all(F[tr], y_cut[tr], inv, cutoff, dq_w)
     P = _predict(scorers, ttp_cut, F[ho], inv[ho], np.zeros(ho.sum()))
     yh = y_now[ho].to_numpy()
     first = (inv.due_date[ho] <= inv.due_date[ho].median()).to_numpy()  # weights on first half, metrics on second
@@ -82,12 +99,14 @@ def score_open_book(ledger: Ledger, asof=ASOF):
     w = {m: v / sum(inv_brier.values()) for m, v in inv_brier.items()}
     P["ens"], _ = _blend(P, w)
     metrics = {m: _metrics(yh[~first], P[m].to_numpy()[~first]) for m in MODELS + ["ens"]}
+    metrics.update(dq_excluded=int((dq_w == 0).sum()) if dq_w is not None else 0,
+                   dq_downweighted=int(((dq_w > 0) & (dq_w < 1)).sum()) if dq_w is not None else 0)
     metrics.update(weights=w, n_holdout=int((~first).sum()), n_weight_fit=int(first.sum()), n_train=int(tr.sum()),
                    lr_top_odds=scorers[0].top_odds_ratios())
 
     # ---- refit on everything known at asof and score the open book
     lab = y_now.notna()
-    scorers, ttp = _fit_all(F[lab], y_now[lab], inv, asof)
+    scorers, ttp = _fit_all(F[lab], y_now[lab], inv, asof, dq_w)
     age = (asof - inv.issue_date).dt.days
     open_ = inv.paid_date.isna() & (age <= BAD_DEBT_AGE_DAYS)
     o, a = inv[open_], age[open_].to_numpy()

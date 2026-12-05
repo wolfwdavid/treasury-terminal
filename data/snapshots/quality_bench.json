@@ -1,0 +1,625 @@
+{
+ "rows": [
+  {
+   "corruption_pct": 0,
+   "model": "ar_ontime_lr",
+   "metric": "AUC",
+   "no_gating": 0.683,
+   "with_gating": 0.683
+  },
+  {
+   "corruption_pct": 0,
+   "model": "ar_ontime_lr",
+   "metric": "Brier",
+   "no_gating": 0.2427,
+   "with_gating": 0.2427
+  },
+  {
+   "corruption_pct": 0,
+   "model": "pos_sales",
+   "metric": "MAPE",
+   "no_gating": 0.0257,
+   "with_gating": 0.0257
+  },
+  {
+   "corruption_pct": 0,
+   "model": "pos_sales_impute_flagged",
+   "metric": "MAPE",
+   "no_gating": 0.0257,
+   "with_gating": 0.0302
+  },
+  {
+   "corruption_pct": 5,
+   "model": "ar_ontime_lr",
+   "metric": "AUC",
+   "no_gating": 0.6518,
+   "with_gating": 0.6646
+  },
+  {
+   "corruption_pct": 5,
+   "model": "ar_ontime_lr",
+   "metric": "Brier",
+   "no_gating": 0.2516,
+   "with_gating": 0.2467
+  },
+  {
+   "corruption_pct": 5,
+   "model": "pos_sales",
+   "metric": "MAPE",
+   "no_gating": 0.0294,
+   "with_gating": 0.026
+  },
+  {
+   "corruption_pct": 5,
+   "model": "pos_sales_impute_flagged",
+   "metric": "MAPE",
+   "no_gating": 0.0294,
+   "with_gating": 0.0294
+  },
+  {
+   "corruption_pct": 10,
+   "model": "ar_ontime_lr",
+   "metric": "AUC",
+   "no_gating": 0.6563,
+   "with_gating": 0.6651
+  },
+  {
+   "corruption_pct": 10,
+   "model": "ar_ontime_lr",
+   "metric": "Brier",
+   "no_gating": 0.2508,
+   "with_gating": 0.2488
+  },
+  {
+   "corruption_pct": 10,
+   "model": "pos_sales",
+   "metric": "MAPE",
+   "no_gating": 0.0978,
+   "with_gating": 0.067
+  },
+  {
+   "corruption_pct": 10,
+   "model": "pos_sales_impute_flagged",
+   "metric": "MAPE",
+   "no_gating": 0.0978,
+   "with_gating": 0.0291
+  },
+  {
+   "corruption_pct": 20,
+   "model": "ar_ontime_lr",
+   "metric": "AUC",
+   "no_gating": 0.6483,
+   "with_gating": 0.6703
+  },
+  {
+   "corruption_pct": 20,
+   "model": "ar_ontime_lr",
+   "metric": "Brier",
+   "no_gating": 0.2432,
+   "with_gating": 0.2426
+  },
+  {
+   "corruption_pct": 20,
+   "model": "pos_sales",
+   "metric": "MAPE",
+   "no_gating": 0.0765,
+   "with_gating": 0.1685
+  },
+  {
+   "corruption_pct": 20,
+   "model": "pos_sales_impute_flagged",
+   "metric": "MAPE",
+   "no_gating": 0.0765,
+   "with_gating": 0.0284
+  }
+ ],
+ "recall": [
+  {
+   "corruption_pct": 5,
+   "dataset": "invoices",
+   "kind": "date_swap",
+   "n": 2,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 5,
+   "dataset": "invoices",
+   "kind": "decimal_div10",
+   "n": 23,
+   "recall": 0.7826
+  },
+  {
+   "corruption_pct": 5,
+   "dataset": "invoices",
+   "kind": "decimal_x10",
+   "n": 34,
+   "recall": 0.6471
+  },
+  {
+   "corruption_pct": 5,
+   "dataset": "invoices",
+   "kind": "duplicate",
+   "n": 21,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 5,
+   "dataset": "invoices",
+   "kind": "fk_typo",
+   "n": 12,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 5,
+   "dataset": "invoices",
+   "kind": "future",
+   "n": 9,
+   "recall": 0.6667
+  },
+  {
+   "corruption_pct": 5,
+   "dataset": "invoices",
+   "kind": "missing_due",
+   "n": 25,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 5,
+   "dataset": "invoices",
+   "kind": "missing_paid",
+   "n": 27,
+   "recall": 0.0
+  },
+  {
+   "corruption_pct": 5,
+   "dataset": "invoices",
+   "kind": "negative",
+   "n": 23,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 5,
+   "dataset": "pos_sales",
+   "kind": "decimal_div10",
+   "n": 25,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 5,
+   "dataset": "pos_sales",
+   "kind": "decimal_x10",
+   "n": 30,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 5,
+   "dataset": "pos_sales",
+   "kind": "duplicate",
+   "n": 29,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 5,
+   "dataset": "pos_sales",
+   "kind": "future",
+   "n": 37,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 5,
+   "dataset": "pos_sales",
+   "kind": "missing",
+   "n": 38,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 5,
+   "dataset": "pos_sales",
+   "kind": "negative",
+   "n": 33,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 5,
+   "dataset": "pos_sales",
+   "kind": "stale",
+   "n": 27,
+   "recall": 0.0741
+  },
+  {
+   "corruption_pct": 5,
+   "dataset": "vendor_invoices",
+   "kind": "date_swap",
+   "n": 15,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 5,
+   "dataset": "vendor_invoices",
+   "kind": "decimal_x10",
+   "n": 60,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 5,
+   "dataset": "vendor_invoices",
+   "kind": "fk_typo",
+   "n": 42,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 5,
+   "dataset": "vendor_invoices",
+   "kind": "missing_due",
+   "n": 36,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 5,
+   "dataset": "vendor_invoices",
+   "kind": "negative",
+   "n": 34,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 5,
+   "dataset": "vendor_invoices",
+   "kind": "paper_dup",
+   "n": 40,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 5,
+   "dataset": "vendor_invoices",
+   "kind": "unit_lb_kg",
+   "n": 24,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 5,
+   "dataset": "all",
+   "kind": "all",
+   "n": 646,
+   "recall": 0.8885
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "invoices",
+   "kind": "date_swap",
+   "n": 17,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "invoices",
+   "kind": "decimal_div10",
+   "n": 34,
+   "recall": 0.7647
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "invoices",
+   "kind": "decimal_x10",
+   "n": 68,
+   "recall": 0.7206
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "invoices",
+   "kind": "duplicate",
+   "n": 36,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "invoices",
+   "kind": "fk_typo",
+   "n": 39,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "invoices",
+   "kind": "future",
+   "n": 46,
+   "recall": 0.5
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "invoices",
+   "kind": "missing_due",
+   "n": 42,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "invoices",
+   "kind": "missing_paid",
+   "n": 35,
+   "recall": 0.0
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "invoices",
+   "kind": "negative",
+   "n": 36,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "pos_sales",
+   "kind": "decimal_div10",
+   "n": 67,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "pos_sales",
+   "kind": "decimal_x10",
+   "n": 65,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "pos_sales",
+   "kind": "duplicate",
+   "n": 70,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "pos_sales",
+   "kind": "future",
+   "n": 56,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "pos_sales",
+   "kind": "missing",
+   "n": 67,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "pos_sales",
+   "kind": "negative",
+   "n": 57,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "pos_sales",
+   "kind": "stale",
+   "n": 57,
+   "recall": 0.0526
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "vendor_invoices",
+   "kind": "date_swap",
+   "n": 22,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "vendor_invoices",
+   "kind": "decimal_x10",
+   "n": 121,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "vendor_invoices",
+   "kind": "fk_typo",
+   "n": 84,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "vendor_invoices",
+   "kind": "missing_due",
+   "n": 70,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "vendor_invoices",
+   "kind": "negative",
+   "n": 67,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "vendor_invoices",
+   "kind": "paper_dup",
+   "n": 56,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "vendor_invoices",
+   "kind": "unit_lb_kg",
+   "n": 81,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 10,
+   "dataset": "all",
+   "kind": "all",
+   "n": 1293,
+   "recall": 0.8925
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "invoices",
+   "kind": "date_swap",
+   "n": 20,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "invoices",
+   "kind": "decimal_div10",
+   "n": 74,
+   "recall": 0.5946
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "invoices",
+   "kind": "decimal_x10",
+   "n": 144,
+   "recall": 0.7778
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "invoices",
+   "kind": "duplicate",
+   "n": 91,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "invoices",
+   "kind": "fk_typo",
+   "n": 82,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "invoices",
+   "kind": "future",
+   "n": 70,
+   "recall": 0.5571
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "invoices",
+   "kind": "missing_due",
+   "n": 87,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "invoices",
+   "kind": "missing_paid",
+   "n": 70,
+   "recall": 0.0
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "invoices",
+   "kind": "negative",
+   "n": 67,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "pos_sales",
+   "kind": "decimal_div10",
+   "n": 143,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "pos_sales",
+   "kind": "decimal_x10",
+   "n": 101,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "pos_sales",
+   "kind": "duplicate",
+   "n": 133,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "pos_sales",
+   "kind": "future",
+   "n": 119,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "pos_sales",
+   "kind": "missing",
+   "n": 130,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "pos_sales",
+   "kind": "negative",
+   "n": 117,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "pos_sales",
+   "kind": "stale",
+   "n": 134,
+   "recall": 0.0746
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "vendor_invoices",
+   "kind": "date_swap",
+   "n": 49,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "vendor_invoices",
+   "kind": "decimal_x10",
+   "n": 240,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "vendor_invoices",
+   "kind": "fk_typo",
+   "n": 127,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "vendor_invoices",
+   "kind": "missing_due",
+   "n": 132,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "vendor_invoices",
+   "kind": "negative",
+   "n": 150,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "vendor_invoices",
+   "kind": "paper_dup",
+   "n": 157,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "vendor_invoices",
+   "kind": "unit_lb_kg",
+   "n": 148,
+   "recall": 1.0
+  },
+  {
+   "corruption_pct": 20,
+   "dataset": "all",
+   "kind": "all",
+   "n": 2585,
+   "recall": 0.889
+  }
+ ],
+ "summary": "At 20% injected errors, gating moves AR on-time AUC 0.648 -> 0.670; POS forecast MAPE is 7.6% ungated, 16.9% with dq weights and 2.8% when flagged store-days are imputed instead; the checklist catches 89% of corrupted records.",
+ "generated_at": "2026-12-05T18:41:16+00:00",
+ "runtime_s": 5.7
+}

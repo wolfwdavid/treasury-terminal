@@ -44,7 +44,7 @@
    "label": "NY Fed SOFR/EFFR/OBFR",
    "ok": true,
    "stale": false,
-   "fetched_at": "2026-12-05T10:51:08",
+   "fetched_at": "2026-12-05T13:33:21",
    "data_date": "2026-12-03"
   },
   {
@@ -52,7 +52,7 @@
    "label": "NY Fed SOFR 30d",
    "ok": true,
    "stale": false,
-   "fetched_at": "2026-12-05T10:51:08",
+   "fetched_at": "2026-12-05T13:33:21",
    "data_date": "2026-12-03"
   },
   {
@@ -60,7 +60,7 @@
    "label": "US Treasury bill rates",
    "ok": true,
    "stale": false,
-   "fetched_at": "2026-12-05T10:51:08",
+   "fetched_at": "2026-12-05T13:33:21",
    "data_date": "2026-12-03"
   },
   {
@@ -68,7 +68,7 @@
    "label": "Frankfurter FX spot",
    "ok": true,
    "stale": false,
-   "fetched_at": "2026-12-05T10:51:08",
+   "fetched_at": "2026-12-05T13:33:21",
    "data_date": "2026-12-04"
   },
   {
@@ -76,7 +76,7 @@
    "label": "Frankfurter FX 1y",
    "ok": true,
    "stale": false,
-   "fetched_at": "2026-12-05T10:51:08",
+   "fetched_at": "2026-12-05T13:33:21",
    "data_date": "2026-12-04"
   },
   {
@@ -84,8 +84,32 @@
    "label": "FRED T-bill/Fed funds history",
    "ok": true,
    "stale": false,
-   "fetched_at": "2026-12-05T10:51:08",
+   "fetched_at": "2026-12-05T13:33:21",
    "data_date": "2026-12-03"
+  },
+  {
+   "key": "usda_beef",
+   "label": "USDA boxed beef cutout",
+   "ok": true,
+   "stale": false,
+   "fetched_at": "2026-12-05T13:33:21",
+   "data_date": "2026-12-04"
+  },
+  {
+   "key": "usda_pork",
+   "label": "USDA pork carcass cutout",
+   "ok": true,
+   "stale": false,
+   "fetched_at": "2026-12-05T13:33:21",
+   "data_date": "2026-12-04"
+  },
+  {
+   "key": "fred_meat",
+   "label": "FRED meat prices (retail avg, PPI)",
+   "ok": true,
+   "stale": false,
+   "fetched_at": "2026-12-05T13:33:21",
+   "data_date": "2026-10-01"
   }
  ],
  "sofr_hist": [
@@ -210,6 +234,271 @@
    "rate": 3.93
   }
  ],
+ "meat": {
+  "beef_choice_cwt": 363.59,
+  "beef_select_cwt": 348.69,
+  "report_date": "2026-12-04",
+  "beef_hist": [
+   {
+    "date": "2026-09-11",
+    "value": 375.94
+   },
+   {
+    "date": "2026-09-14",
+    "value": 375.31
+   },
+   {
+    "date": "2026-09-15",
+    "value": 376.08
+   },
+   {
+    "date": "2026-09-16",
+    "value": 375.81
+   },
+   {
+    "date": "2026-09-17",
+    "value": 372.15
+   },
+   {
+    "date": "2026-09-18",
+    "value": 371.94
+   },
+   {
+    "date": "2026-09-21",
+    "value": 376.35
+   },
+   {
+    "date": "2026-09-22",
+    "value": 378.89
+   },
+   {
+    "date": "2026-09-23",
+    "value": 377.31
+   },
+   {
+    "date": "2026-09-24",
+    "value": 376.12
+   },
+   {
+    "date": "2026-09-25",
+    "value": 378.83
+   },
+   {
+    "date": "2026-09-28",
+    "value": 380.48
+   },
+   {
+    "date": "2026-09-29",
+    "value": 382.66
+   },
+   {
+    "date": "2026-09-30",
+    "value": 382.79
+   },
+   {
+    "date": "2026-10-01",
+    "value": 376.79
+   },
+   {
+    "date": "2026-10-02",
+    "value": 374.19
+   },
+   {
+    "date": "2026-10-05",
+    "value": 378.26
+   },
+   {
+    "date": "2026-10-06",
+    "value": 378.93
+   },
+   {
+    "date": "2026-10-07",
+    "value": 375.62
+   },
+   {
+    "date": "2026-10-08",
+    "value": 374.85
+   },
+   {
+    "date": "2026-10-09",
+    "value": 373.35
+   },
+   {
+    "date": "2026-10-12",
+    "value": 375.56
+   },
+   {
+    "date": "2026-10-13",
+    "value": 375.15
+   },
+   {
+    "date": "2026-10-14",
+    "value": 376.5
+   },
+   {
+    "date": "2026-10-15",
+    "value": 373.98
+   },
+   {
+    "date": "2026-10-16",
+    "value": 372.31
+   },
+   {
+    "date": "2026-10-19",
+    "value": 371.58
+   },
+   {
+    "date": "2026-10-20",
+    "value": 373.3
+   },
+   {
+    "date": "2026-10-21",
+    "value": 372.59
+   },
+   {
+    "date": "2026-10-22",
+    "value": 369.47
+   },
+   {
+    "date": "2026-10-23",
+    "value": 365.79
+   },
+   {
+    "date": "2026-10-26",
+    "value": 369.44
+   },
+   {
+    "date": "2026-10-27",
+    "value": 372.22
+   },
+   {
+    "date": "2026-10-28",
+    "value": 369.0
+   },
+   {
+    "date": "2026-10-29",
+    "value": 367.28
+   },
+   {
+    "date": "2026-10-30",
+    "value": 364.66
+   },
+   {
+    "date": "2026-11-02",
+    "value": 365.04
+   },
+   {
+    "date": "2026-11-03",
+    "value": 365.23
+   },
+   {
+    "date": "2026-11-04",
+    "value": 362.5
+   },
+   {
+    "date": "2026-11-05",
+    "value": 361.56
+   },
+   {
+    "date": "2026-11-06",
+    "value": 360.79
+   },
+   {
+    "date": "2026-11-09",
+    "value": 362.74
+   },
+   {
+    "date": "2026-11-10",
+    "value": 362.98
+   },
+   {
+    "date": "2026-11-11",
+    "value": 360.26
+   },
+   {
+    "date": "2026-11-12",
+    "value": 357.59
+   },
+   {
+    "date": "2026-11-13",
+    "value": 355.64
+   },
+   {
+    "date": "2026-11-16",
+    "value": 355.81
+   },
+   {
+    "date": "2026-11-17",
+    "value": 355.87
+   },
+   {
+    "date": "2026-11-18",
+    "value": 355.96
+   },
+   {
+    "date": "2026-11-19",
+    "value": 353.52
+   },
+   {
+    "date": "2026-11-20",
+    "value": 352.84
+   },
+   {
+    "date": "2026-11-23",
+    "value": 355.62
+   },
+   {
+    "date": "2026-11-24",
+    "value": 359.91
+   },
+   {
+    "date": "2026-11-25",
+    "value": 356.59
+   },
+   {
+    "date": "2026-11-27",
+    "value": 357.23
+   },
+   {
+    "date": "2026-11-30",
+    "value": 361.47
+   },
+   {
+    "date": "2026-12-01",
+    "value": 363.52
+   },
+   {
+    "date": "2026-12-02",
+    "value": 366.81
+   },
+   {
+    "date": "2026-12-03",
+    "value": 365.39
+   },
+   {
+    "date": "2026-12-04",
+    "value": 363.59
+   }
+  ],
+  "pork_cutout_cwt": 68.54,
+  "fred": {
+   "APU0000703112": {
+    "value": 6.755,
+    "date": "2026-10-01",
+    "title": "Average Price: Ground Beef, 100% Beef ($/lb), U.S. City Average"
+   },
+   "APU0000706111": {
+    "value": 2.026,
+    "date": "2026-10-01",
+    "title": "Average Price: Chicken, Fresh, Whole ($/lb), U.S. City Average"
+   },
+   "WPU0221": {
+    "value": 271.828,
+    "date": "2026-10-01",
+    "title": "PPI by Commodity: Processed Foods and Feeds: Meats"
+   }
+  }
+ },
  "fx_hist": [
   {
    "date": "2025-12-05",

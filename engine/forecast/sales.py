@@ -115,12 +115,31 @@ def settle(sales: np.ndarray, start: pd.Timestamp, card_share: float, pmf: np.nd
     return sales @ M
 
 
-def forecast_pos(pos_sales: pd.DataFrame, asof, horizon_days: int = 91, n_paths: int = 2000, seed: int = 7) -> dict:
+def implausible_days(pos_scores: pd.DataFrame | None) -> pd.DatetimeIndex:
+    """Days to leave out of the sales fit: any store-day with a critical DQ failure, or flagged (dq_score < 0.8) on a
+    day the model has no holiday/pre-holiday term for (a real holiday spike is signal, not noise)."""
+    if pos_scores is None or pos_scores.empty:
+        return pd.DatetimeIndex([])
+    from engine.quality.score import DOWNWEIGHT_BELOW
+    bad = pos_scores[pos_scores.critical | (pos_scores.dq_score < DOWNWEIGHT_BELOW)]
+    if bad.empty:
+        return pd.DatetimeIndex([])
+    d = pd.DatetimeIndex(pd.to_datetime(bad.id.str.split(":").str[1]).unique()).sort_values()
+    X, names = _design(d, d[0])
+    hol = X[:, [i for i, n in enumerate(names) if n.startswith(("pre_", "day_"))]].sum(axis=1) > 0
+    crit = pd.to_datetime(pos_scores.id[pos_scores.critical].str.split(":").str[1]).unique()
+    return d[~hol | d.isin(crit)]
+
+
+def forecast_pos(pos_sales: pd.DataFrame, asof, horizon_days: int = 91, n_paths: int = 2000, seed: int = 7,
+                 exclude_dates=None) -> dict:
     """Daily sales bands, 13-week receipts bands aligned to twcf weeks, backtest MAPE, model components, and
-    'paths_weekly' (ndarray [n_paths, 13] receipts; drop before serialising)."""
+    'paths_weekly' (ndarray [n_paths, 13] receipts; drop before serialising).
+    exclude_dates: days left out of the fit (implausible_days); the backtest still scores every day."""
     asof = pd.Timestamp(asof)
     y = _daily_total(pos_sales, asof)
-    beta, names, resid = _fit(y, y.index[0])
+    yf = y.drop(pd.DatetimeIndex(exclude_dates if exclude_dates is not None else []), errors="ignore")
+    beta, names, resid = _fit(yf, y.index[0])
     coef = dict(zip(names, beta))
 
     edges, starts = week_edges(asof, HORIZON_WEEKS)

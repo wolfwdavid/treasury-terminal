@@ -30,8 +30,8 @@ def grade(pts) -> list[str]:
 class RulesScorer:
     name = "rules"
 
-    def fit(self, X, y):
-        self.platt = LogisticRegression().fit(points(X)[0].reshape(-1, 1), y)
+    def fit(self, X, y, sample_weight=None):
+        self.platt = LogisticRegression().fit(points(X)[0].reshape(-1, 1), y, sample_weight=sample_weight)
         return self
 
     def predict(self, X) -> np.ndarray:

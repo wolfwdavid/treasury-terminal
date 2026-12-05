@@ -62,6 +62,32 @@ def check_payment_run(params: dict, snapshot: dict) -> list[dict]:
     return checks
 
 
+# Datasets each proposal's numbers come from. vendor_invoices is not a ladder dependency: its critical failures are
+# HELD out of the forecast's cash-out by the gate, so a planted exception cannot make the forecast untrustworthy.
+DQ_DEPENDS = {"tbill_ladder": ("invoices", "customers", "pos_sales", "payables", "cash_history", "market"),
+              "payment_run": ("vendor_invoices", "vendors")}
+
+
+def check_data_quality(kind: str, params: dict, snapshot: dict, policy: dict) -> dict:
+    """Soft check: overall DQ score >= policy min_dq_score and no critical check failing in a dataset the proposal
+    depends on. A payment run depends on its own invoices: one held for a critical DQ failure fails the check."""
+    q = snapshot.get("quality")
+    if not q:
+        return {"name": "data_quality", "ok": True, "detail": "no data-quality block in this snapshot"}
+    score, floor = q["overall"]["score"], policy.get("min_dq_score", 80)
+    deps = DQ_DEPENDS.get(kind, ())
+    bad = [f"{c['id']} ({c['dataset']})" for c in q.get("checks", [])
+           if c["severity"] == "critical" and c["status"] == "fail" and c["dataset"] in deps
+           and not (kind == "payment_run" and c["dataset"] == "vendor_invoices")]
+    if kind == "payment_run":
+        held = set((q.get("gating") or {}).get("held_ids", {}).get("vendor_invoices", []))
+        bad += [f"{'/'.join(k)} held for data quality" for k in map(tuple, params.get("invoices", [])) if "/".join(k) in held]
+    ok = score >= floor and not bad
+    detail = f"data quality {score:.1f} ({q['overall']['grade']}) vs min {floor}"
+    return {"name": "data_quality", "ok": ok, "detail": detail + (f"; critical: {', '.join(bad)}" if bad else
+                                                                  "; no critical failure in the datasets this uses")}
+
+
 def _stale(snapshot: dict, policy: dict) -> list[str]:
     return [s["label"] for s in snapshot.get("sources", []) if s.get("stale")]
 
@@ -94,6 +120,7 @@ def validate(proposal: dict, snapshot: dict, policy: dict, executed_today: float
         soft.append({"name": "market_data_fresh", "ok": not stale,
                      "detail": f"stale: {', '.join(stale)}" if stale else "all sources fresh"})
         share = snapshot["kpis"].get("low_conf_ar_share", 0)
+        soft.append(check_data_quality(kind, params, snapshot, policy))
         soft.append({"name": "low_conf_ar_share", "ok": share <= policy["max_low_conf_ar_share"],
                      "detail": f"{share:.0%} of AR low-confidence vs max {policy['max_low_conf_ar_share']:.0%}"})
         auto_max = policy["auto_execute_below_usd"]
@@ -105,6 +132,7 @@ def validate(proposal: dict, snapshot: dict, policy: dict, executed_today: float
         auto_max = policy["auto_collection_max_usd"]
     elif kind == "payment_run":
         hard += check_payment_run(params, snapshot)
+        soft.append(check_data_quality(kind, params, snapshot, policy))
         auto_max = 0  # paying vendors always needs a human
     else:
         hard.append({"name": "kind_supported", "ok": False, "detail": f"unsupported proposal kind {kind}"})

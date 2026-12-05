@@ -110,6 +110,39 @@ def test_match_uses_erp_receiving():
                                                                    "qty_lb": 500, "unit_price": 16.4, "amount_usd": 8200.0}],
                             "total_usd": 8200.0, "warehouse_signed": True, "driver_signed": True})
     m = intake_routes.match_preview(ext)
-    assert [e["code"] for e in m["match"]["exceptions"]] == ["SHORT_SHIP"] and m["assumptions"] == []
+    codes = [e["code"] for e in m["match"]["exceptions"]]
+    assert codes[0] == "SHORT_SHIP" and "DUPLICATE" not in codes and m["assumptions"] == []
+    # the same checklist as the AP book: catch-weight consistency is critical, vendor "V" is not in the master
+    failed = {f["id"] for f in m["dq"]["failed"]}
+    assert {"AP-K1", "AP-K2", "AP-I1"} <= failed and m["dq"]["critical"] and m["dq"]["dq_score"] == 0.0
     unknown = intake_routes.match_preview({**ext, "po_no": "PO-NOPE"})
-    assert unknown["match"]["status"] == "MATCHED" and "PO not found in ERP" in unknown["assumptions"][0]
+    assert unknown["match"]["status"] == "EXCEPTION" and "PO not found in ERP" in unknown["assumptions"][0]
+    assert "UNKNOWN_PO" in [e["code"] for e in unknown["match"]["exceptions"]]
+
+
+def test_intake_catches_duplicate_price_and_ocr_flags():
+    """A paper copy of an ERP invoice, billed over the PO price, with an OCR flag: all held."""
+    L = intake_routes._ledger()
+    vi = L["vendor_invoices"]
+    gc = vi[(vi.invoice_no == "GCPC-16946") & (vi.source == "PAPER")].iloc[0]
+    vendor = L["vendors"].set_index("vendor_id").name[gc.vendor_id]
+    ext = {**GOOD, "invoice_no": "GCPC-16946", "vendor": vendor, "po_no": gc.po_no,
+           "lines": [{**ln, "unit_price": ln["unit_price"] * 1.10} for ln in gc.lines],
+           "total_usd": float(gc.amount_usd), "warehouse_signed": True, "driver_signed": True,
+           "flags": ["TOTAL MISMATCH: LINES 1 vs TOTAL 2"]}
+    codes = [e["code"] for e in intake_routes.match_preview(ext)["match"]["exceptions"]]
+    assert {"DUPLICATE", "PRICE_VARIANCE", "OCR_FLAG", "DATA_QUALITY"} <= set(codes)
+
+
+def test_rereading_own_paper_invoice_is_not_a_duplicate():
+    """The bundled samples are the AP book's own paper records: intake upserts them, so no DUPLICATE (an ERP copy still is)."""
+    L = intake_routes._ledger()
+    vi = L["vendor_invoices"]
+    pg = vi[vi.invoice_no == "PGB-20076"].iloc[0]
+    assert pg.source == "PAPER"
+    ext = extract.validate({**GOOD, "invoice_no": pg.invoice_no, "vendor": L["vendors"].set_index("vendor_id").name[pg.vendor_id],
+           "po_no": pg.po_no, "invoice_date": str(pg.invoice_date.date()),
+           "lines": list(pg.lines), "total_usd": float(pg.amount_usd), "warehouse_signed": True, "driver_signed": True})
+    m = intake_routes.match_preview(ext)
+    assert m["match"]["status"] == "MATCHED", m["match"]["exceptions"]
+    assert not m["dq"]["critical"], m["dq"]["failed"]

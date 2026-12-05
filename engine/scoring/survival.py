@@ -47,7 +47,7 @@ class WeibullTTP(TTP):
         return 1 - np.exp(-(h(t_end) - h(age)))
 
 
-def fit_ttp(invoices: pd.DataFrame, asof) -> WeibullTTP:
+def fit_ttp(invoices: pd.DataFrame, asof, weights: pd.Series | None = None) -> WeibullTTP:
     """Fit on what was known at `asof`: paid-by-asof are events, still-open (<=120d old) are right-censored.
     Time is measured in units of the customer's terms so the portfolio prior is comparable across Net 30/45/60."""
     asof = pd.Timestamp(asof)
@@ -58,6 +58,9 @@ def fit_ttp(invoices: pd.DataFrame, asof) -> WeibullTTP:
     terms = (inv.due_date - inv.issue_date).dt.days.to_numpy(float)[keep]
     t, ev, cid = np.maximum(t[keep], 0.5) / terms, event.to_numpy()[keep].astype(float), inv.customer_id.to_numpy()[keep]
     w = 0.5 ** ((asof - inv.issue_date[keep]).dt.days.to_numpy() / HALF_LIFE_DAYS)  # recent behaviour dominates
+    if weights is not None:  # data-quality gating: 0 = excluded, dq_score = down-weighted
+        w = w * weights.reindex(inv.index[keep]).fillna(1.0).to_numpy()
+        t, ev, cid, terms, w = t[w > 0], ev[w > 0], cid[w > 0], terms[w > 0], w[w > 0]
     port = _fit(t, ev, w)
     by = {}
     for c in np.unique(cid):

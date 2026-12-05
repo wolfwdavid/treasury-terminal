@@ -16,7 +16,8 @@ INTENTS = {"invest": r"invest|idle|ladder|t-?bill|park|yield", "collect": r"coll
            "slip": r"slip|drift|late|trend", "fx": r"\bfx\b|hedge|currenc|euro|\bvar\b",
            "forecast": r"forecast|runway|buffer|cash ?flow|week",
            "pay": r"vendor|supplier|payment run|pay run|payables|early.?pay|discount|what are we paying|paying (?:on |this |next )?(?:tue|thu)",
-           "sales": r"\bsales\b|\bpos\b|\bstores?\b|retail"}
+           "sales": r"\bsales\b|\bpos\b|\bstores?\b|retail",
+           "quality": r"data quality|quality of (?:our |the )?data|how good is (?:our |the )?data|can we trust|\bdq\b|data issues?"}
 
 SYSTEM = f"""You are Treasury Terminal, a cash and risk agent for the treasury team of Prime Cut Provisions, a meat retailer.
 Work in steps. Each reply is one JSON object: {{"thought": str, "tool": str|null, "args_json": str, "answer": str|null}}.
@@ -51,7 +52,9 @@ def rule_plan(message: str):
     """Generator: yields {thought, tool, args, answer}; receives each tool result via send()."""
     q = message.lower()
     customers = tools._find_customer(q)
-    if re.search(INTENTS["invest"], q):
+    if re.search(INTENTS["quality"], q):
+        yield from _plan_quality()
+    elif re.search(INTENTS["invest"], q):
         kpis = yield {"thought": "Check the operating balance, buffer and idle cash.", "tool": "get_cash_position", "args": {}}
         fc = yield {"thought": "Check the 13-week P5 path against the buffer.", "tool": "get_forecast", "args": {}}
         yield {"thought": "Get live T-bill rates and source freshness.", "tool": "get_market_rates", "args": {}}
@@ -175,6 +178,25 @@ def _plan_payables(q: str):
     yield {"thought": "Summarise the run, the holds and the discount call.", "answer":
            ("" if only_disc else head) + (f"On HOLD (3-way match, not paid until cleared): {held}. " if held else "")
            + disc + (f" Proposal {prop['proposal_id']}: {_status_line(prop)}." if prop else "")}
+
+
+def _plan_quality():
+    dq = yield {"thought": "Pull the data-quality checklist, gating and benchmark.", "tool": "get_data_quality", "args": {}}
+    if not dq.get("available"):
+        yield {"thought": "No checklist.", "answer": "No data-quality checklist in this snapshot; rerun the pipeline."}
+        return
+    o, g = dq["overall"], dq["gating"]
+    worst = "; ".join(f"{c['id']} {c['status'].upper()} ({c['severity']}, {c['dataset']}): {c['rule']} - {c['failed']} "
+                      f"record(s), e.g. {', '.join(c['examples'][:2])}" for c in dq["worst"])
+    held = sum(len(v) for v in g["held_ids"].values())
+    gating = (f"Gating excluded {sum(g['excluded'].values())} record(s) from model training "
+              f"({', '.join(f'{k} {v}' for k, v in g['excluded'].items()) or 'none'}), held {held} for payment, and "
+              f"down-weighted {sum(g['downweighted'].values())} ("
+              f"{', '.join(f'{k} {v}' for k, v in g['downweighted'].items()) or 'none'}).")
+    yield {"thought": "Summarise.", "answer":
+           f"Data quality {o['score']:.1f}/100, grade {o['grade']}: {o['n_checks']} checks, {o['n_failed_critical']} "
+           f"critical check(s) failing. Worst: {worst or 'none'}. {gating} "
+           + (f"Benchmark: {dq['benchmark_summary']}" if dq["benchmark_summary"] else "")}
 
 
 def _plan_sales():

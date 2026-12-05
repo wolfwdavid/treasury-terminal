@@ -4,7 +4,9 @@ Each source: live fetch -> cache raw to data/raw/ ; on failure parse the cached 
 data/snapshots/market_snapshot.json. `ok` = live fetch worked this run. `stale` = business-day age of the
 observation date > policy.max_data_staleness_bdays (a snapshot fallback is NOT stale by itself).
 
-Extra key beyond contracts.MarketData: `sofr_hist` = [{date, rate}] last ~30 SOFR prints (for the sparkline).
+Extra keys beyond contracts.MarketData: `sofr_hist` = [{date, rate}] last ~30 SOFR prints (for the sparkline);
+`meat` = {beef_choice_cwt, beef_select_cwt, pork_cutout_cwt, report_date, beef_hist:[{date,value}],
+fred:{series:{value,date,title}}} -- USDA AMS LMR cutouts ($/cwt) + FRED retail/PPI meat prices (reference data).
 """
 from __future__ import annotations
 
@@ -30,6 +32,10 @@ POLICY_PATH = ROOT / "policy.json"
 HEADERS = {"User-Agent": "curl/8.0"}  # FRED stalls on browser-like UAs; a plain client UA is answered instantly
 TENORS = {"4w": 4, "8w": 8, "13w": 13, "26w": 26, "52w": 52}
 FX_CCYS = ["EUR", "GBP", "JPY"]
+FRED_MEAT = {"APU0000703112": "Average Price: Ground Beef, 100% Beef ($/lb), U.S. City Average",
+             "APU0000706111": "Average Price: Chicken, Fresh, Whole ($/lb), U.S. City Average",
+             "WPU0221": "PPI by Commodity: Processed Foods and Feeds: Meats"}
+MONTHLY_STALE_BDAYS = 55  # monthly BLS series land ~6 weeks after the reference month, so a 1st-of-month date is ~48 bdays old
 
 
 def _today() -> date:
@@ -39,6 +45,8 @@ def _today() -> date:
 def _urls(today: date) -> dict[str, tuple[str, str, str]]:
     """key -> (label, url, raw-file extension)."""
     y, fred = today.year, "https://fred.stlouisfed.org/graph/fredgraph.csv?id="
+    usda = "https://mpr.datamart.ams.usda.gov/services/v1.1/reports/"
+    since = lambda days: f"?q=report_date={today - timedelta(days=days):%m/%d/%Y}:{today:%m/%d/%Y}"  # no weekend reports
     return {
         "nyfed_rates": ("NY Fed SOFR/EFFR/OBFR", "https://markets.newyorkfed.org/api/rates/all/latest.json", "json"),
         "nyfed_sofr30": ("NY Fed SOFR 30d", "https://markets.newyorkfed.org/api/rates/secured/sofr/last/30.json", "json"),
@@ -49,6 +57,9 @@ def _urls(today: date) -> dict[str, tuple[str, str, str]]:
         "fred_DFF": ("FRED DFF", fred + "DFF", "csv"),
         "fx_latest": ("Frankfurter FX spot", "https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR,GBP,JPY", "json"),
         "fx_hist": ("Frankfurter FX 1y", f"https://api.frankfurter.dev/v1/{today - timedelta(days=365)}..?base=USD&symbols=EUR,GBP,JPY", "json"),
+        "usda_beef": ("USDA boxed beef cutout", usda + "2453/Current%20Cutout%20Values" + since(90), "json"),  # ~60 bdays
+        "usda_pork": ("USDA pork carcass cutout", usda + "2498/Cutout%20and%20Primal%20Values" + since(10), "json"),
+        **{f"fred_{s}": (f"FRED {s}", fred + s, "csv") for s in FRED_MEAT},
     }
 
 
@@ -126,9 +137,29 @@ def _p_fx_hist(txt):
     return {"fx_hist": (1.0 / df).sort_index()}, df.index.max().date().isoformat()
 
 
+def _usda_rows(txt, *fields):
+    """LMR datamart JSON -> sorted [(iso_date, *floats)]; values are '$/cwt' strings with thousands commas."""
+    return sorted((datetime.strptime(r["report_date"], "%m/%d/%Y").date().isoformat(),
+                   *(float(str(r[f]).replace(",", "")) for f in fields))
+                  for r in json.loads(txt)["results"] if all(r.get(f) for f in fields))
+
+
+def _p_usda_beef(txt):
+    rows = _usda_rows(txt, "choice_600_900_current", "select_600_900_current")
+    d, choice, select = rows[-1]
+    return {"beef_choice_cwt": choice, "beef_select_cwt": select, "report_date": d,
+            "beef_hist": [{"date": r[0], "value": r[1]} for r in rows[-60:]]}, d
+
+
+def _p_usda_pork(txt):
+    d, v = _usda_rows(txt, "pork_carcass")[-1]
+    return {"pork_cutout_cwt": v}, d
+
+
 PARSERS = {"nyfed_rates": _p_nyfed_rates, "nyfed_sofr30": _p_sofr30, "tbills": _p_tbills_csv,
            "fred_DTB3": _p_fred, "fred_DTB4WK": _p_fred, "fred_DFF": _p_fred,
-           "fx_latest": _p_fx_latest, "fx_hist": _p_fx_hist}
+           "fx_latest": _p_fx_latest, "fx_hist": _p_fx_hist, "usda_beef": _p_usda_beef, "usda_pork": _p_usda_pork,
+           **{f"fred_{s}": _p_fred for s in FRED_MEAT}}
 
 
 # ---------------------------------------------------------------- fetching
@@ -196,8 +227,8 @@ def fetch_all(timeout: float = 8.0) -> MarketData:
     max_age = json.loads(POLICY_PATH.read_text())["max_data_staleness_bdays"]
     out, sources = {}, []
 
-    def source(key, label, ok, dd):
-        sources.append({"key": key, "label": label, "ok": ok, "stale": _bday_age(dd, today) > max_age,
+    def source(key, label, ok, dd, limit=None):
+        sources.append({"key": key, "label": label, "ok": ok, "stale": _bday_age(dd, today) > (limit or max_age),
                         "fetched_at": now, "data_date": dd})
 
     for key, fields in [("nyfed_rates", ["rates"]), ("nyfed_sofr30", ["sofr_hist"]), ("tbills", ["tbills"]),
@@ -218,9 +249,27 @@ def fetch_all(timeout: float = 8.0) -> MarketData:
     out["rate_hist"] = pd.DataFrame(cols).rename_axis("date")
     source("fred_hist", "FRED T-bill/Fed funds history", all(oks), min(dds))
 
+    # meat reference prices: USDA cutouts (one source row each) + FRED retail/PPI (one row)
+    meat = {}
+    for key, fields in [("usda_beef", ["beef_choice_cwt", "beef_select_cwt", "report_date", "beef_hist"]),
+                        ("usda_pork", ["pork_cutout_cwt"])]:
+        piece, dd, ok = res[key]
+        if piece is None:
+            piece, dd = {f: from_snapshot("meat")[f] for f in fields}, snap_date(key)
+        meat.update(piece)
+        source(key, urls[key][0], ok, dd)
+    meat["fred"], oks = {}, []
+    for s, title in FRED_MEAT.items():
+        piece, dd, ok = res[f"fred_{s}"]
+        meat["fred"][s] = ({"value": float(piece["series"].iloc[-1]), "date": dd, "title": title} if piece
+                           else from_snapshot("meat")["fred"][s])
+        oks.append(ok)
+    source("fred_meat", "FRED meat prices (retail avg, PPI)", all(oks), min(v["date"] for v in meat["fred"].values()),
+           MONTHLY_STALE_BDAYS)
+
     return MarketData(asof=max(s["data_date"] for s in sources), rates=out["rates"], tbills=out["tbills"],
                       fx_spot=out["fx_spot"], fx_pairs=out["fx_pairs"], fx_hist=out["fx_hist"],
-                      rate_hist=out["rate_hist"], sources=sources, sofr_hist=out["sofr_hist"])
+                      rate_hist=out["rate_hist"], sources=sources, sofr_hist=out["sofr_hist"], meat=meat)
 
 
 # ---------------------------------------------------------------- serialisation
@@ -250,7 +299,7 @@ def to_json(market: MarketData) -> dict:
     """Snapshot 'market' block: no DataFrames; sparklines + Theil-Sen trends.
     DTB3 slope = rate bp/month; EURUSD slope = relative move in bp of the level per month."""
     dtb3, eur = market["rate_hist"]["DTB3"].dropna(), market["fx_hist"]["EUR"].dropna()
-    return {
+    out = {
         "asof": market["asof"], "rates": market["rates"], "tbills": market["tbills"],
         "fx_spot": market["fx_spot"], "fx_pairs": market["fx_pairs"],
         "spark": {"SOFR": [r["rate"] for r in market.get("sofr_hist", [])][-30:],
@@ -259,6 +308,12 @@ def to_json(market: MarketData) -> dict:
         "trends": {"DTB3": _trend(dtb3, lambda m, lvl: m * 100 * 30.4375, 2.0),
                    "EURUSD": _trend(eur, lambda m, lvl: m / lvl * 1e4 * 30.4375, 25.0)},
     }
+    if meat := market.get("meat"):  # BEEF slope = relative move in bp of the Choice cutout per month
+        beef = pd.Series({pd.Timestamp(r["date"]): r["value"] for r in meat["beef_hist"]}).sort_index()
+        out["meat"] = meat
+        out["spark"]["BEEF"] = [round(v, 2) for v in beef]
+        out["trends"]["BEEF"] = _trend(beef, lambda m, lvl: m / lvl * 1e4 * 30.4375, 100.0)
+    return out
 
 
 if __name__ == "__main__":  # `uv run python -m engine.data.market` refreshes the offline snapshot

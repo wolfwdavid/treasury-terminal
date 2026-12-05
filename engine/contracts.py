@@ -142,6 +142,12 @@ class Snapshot(TypedDict):
     # {weekly:[{week_start, receipts_p50, receipts_p5, receipts_p95}] (POS CASH receipts), daily:[{date, p50, p5, p95}] (SALES),
     #  mape, baseline_mape, components:{dow_factors, holiday_lift, trend_pct_yoy, card_share, card_lag_pmf},
     #  store_trends:[{store_id, store_name, sales_8w, yoy_pct, z, cusum_min, slipping}]}
+    quality: dict[str, Any]
+    # engine.quality.run_checks + pipeline.quality_block: {overall{score, grade, n_checks, n_failed_critical},
+    #  dimensions[{name, score}], datasets[{name, rows, score, critical_failures}], checks[{id, dataset, dimension, rule,
+    #  severity, passed, failed, pass_rate, threshold, status:'pass|warn|fail|n/a', examples, fix_hint, used_by}],
+    #  gating{policy, excluded{ds:n}, downweighted{ds:n}, held_ids{ds:[record ids]}}, benchmark{rows, summary},
+    #  references{usda_beef_choice_cwt, usda_pork_cutout_cwt, report_date, fred{series: value}}}; kpis add dq_score, dq_grade
 
 
 class Proposal(TypedDict):

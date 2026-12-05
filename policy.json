@@ -8,6 +8,7 @@
   "max_tenor_weeks": 13,
   "max_low_conf_ar_share": 0.35,
   "max_data_staleness_bdays": 5,
+  "min_dq_score": 80,
   "deposit_rate": 0.005,
   "auto_collection_max_usd": 50000,
   "dry_run": true

@@ -12,8 +12,9 @@ from engine.scoring.features import FEATURES
 class LogisticScorer:
     name = "lr"
 
-    def fit(self, X, y):
-        self.model = make_pipeline(StandardScaler(), LogisticRegression(C=1.0, max_iter=1000)).fit(X[FEATURES], y)
+    def fit(self, X, y, sample_weight=None):
+        self.model = make_pipeline(StandardScaler(), LogisticRegression(C=1.0, max_iter=1000)).fit(
+            X[FEATURES], y, logisticregression__sample_weight=sample_weight)
         return self
 
     def predict(self, X) -> np.ndarray:

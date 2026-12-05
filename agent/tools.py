@@ -122,6 +122,28 @@ def get_sales_forecast() -> dict:
         "pos_7d_sales": snapshot()["kpis"].get("pos_7d_sales")}
 
 
+SEV_RANK = {"critical": 0, "major": 1, "minor": 2}
+
+
+def get_data_quality() -> dict:
+    """Data-quality checklist: overall score/grade, worst checks, what gating excluded/held, benchmark headline."""
+    q = snapshot().get("quality") or {}
+    if not q:
+        return {"available": False}
+    bad = [c for c in q.get("checks", []) if c["status"] in ("fail", "warn")]
+    bad.sort(key=lambda c: (c["status"] != "fail", SEV_RANK.get(c["severity"], 3), c.get("pass_rate") or 0))
+    g = q.get("gating") or {}
+    return {"available": True, "overall": q["overall"], "dimensions": q.get("dimensions", []),
+            "worst": [{k: c.get(k) for k in ("id", "dataset", "dimension", "severity", "status", "rule", "failed",
+                                             "pass_rate", "examples", "fix_hint", "used_by")} for c in bad[:3]],
+            "n_failing": len(bad),
+            "gating": {"excluded": {k: v for k, v in g.get("excluded", {}).items() if v},
+                       "downweighted": {k: v for k, v in g.get("downweighted", {}).items() if v},
+                       "held_ids": g.get("held_ids", {}), "policy": g.get("policy")},
+            "benchmark_summary": (q.get("benchmark") or {}).get("summary", ""),
+            "references": q.get("references", {})}
+
+
 # ------------------------------------------------------------------ propose tools
 def _split_longest_first(amount: float, tenors: list[str], cap: float) -> list[dict]:
     """Amount override: everything goes to the longest allowed tenor, in legs of at most the per-leg cap."""
@@ -199,7 +221,7 @@ def _summary(p: dict) -> dict:
 
 
 TOOLS = {f.__name__: f for f in (get_cash_position, get_forecast, get_market_rates, get_invoice_scores, get_trends,
-                                  get_variance, get_fx_risk, get_payables, get_sales_forecast, propose_tbill_ladder,
+                                  get_variance, get_fx_risk, get_payables, get_sales_forecast, get_data_quality, propose_tbill_ladder,
                                   propose_collection, propose_payment_run)}
 PROPOSE = {"propose_tbill_ladder", "propose_collection", "propose_payment_run"}
 
@@ -212,6 +234,7 @@ get_variance() -> forecast vs actual waterfall, WAPE, bias
 get_fx_risk() -> FX exposure by currency, VaR95/99
 get_payables() -> next Tue/Thu vendor payment runs, invoices on HOLD (3-way-match exceptions), early-pay discount vs T-bill
 get_sales_forecast() -> retail POS 13-week cash receipts, backtest MAPE, day-of-week/holiday effects, slipping stores
+get_data_quality() -> data-quality checklist score/grade (8 dimensions), worst failing checks, records excluded/held by gating, benchmark
 propose_tbill_ladder(amount?, tenors?) -> T-bill ladder proposal checked by policy. Omit amount to use the recommender ladder.
 propose_collection(invoice_ids) -> dunning-email proposal checked by policy
 propose_payment_run(run_date?) -> release a Tue/Thu vendor payment run (HOLD invoices excluded), checked by policy"""

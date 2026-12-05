@@ -22,10 +22,12 @@ from engine.data.market import fetch_all, to_json
 from engine.forecast.collections import collections
 from engine.forecast.fx import fx_risk
 from engine.forecast.ladder import recommend_ladder
-from engine.forecast.montecarlo import forecast_13w
+from engine.forecast.montecarlo import _dq_critical, forecast_13w
 from engine.forecast.sales import detect_sales_trends
 from engine.forecast.twcf import load_policy
 from engine.forecast.variance import backtest, truncate
+from engine.quality import run_checks
+from engine.quality.bench import OUT_PATH as BENCH_PATH
 from engine.scoring.ensemble import score_open_book
 from engine.scoring.survival import fit_ttp
 from engine.trends.delta import diff, tier_alerts
@@ -57,6 +59,30 @@ def jsonable(x):
     if isinstance(x, float):
         return None if not math.isfinite(x) else x
     return x
+
+
+BENCH_FALLBACK = ROOT / "data" / "snapshots" / "quality_bench.json"
+
+
+def market_refs(market) -> dict:
+    """What the DQ checklist needs from the market block: USDA cutouts, FRED meat prices, sources, rates, FX."""
+    meat = market.get("meat") or {}
+    return {"usda_beef_choice_cwt": meat.get("beef_choice_cwt"), "usda_pork_cutout_cwt": meat.get("pork_cutout_cwt"),
+            "report_date": meat.get("report_date"),
+            "fred": {k: v.get("value") for k, v in (meat.get("fred") or {}).items()},
+            "sources": market.get("sources", []), "rates": market.get("rates"), "tbills": market.get("tbills"),
+            "fx_spot": market.get("fx_spot")}
+
+
+def quality_block(ledger, market) -> tuple[dict, dict]:
+    """Snapshot key 'quality' (checklist, gating, benchmark from out/ or the committed copy) + record scores."""
+    q, rs = run_checks(ledger, market_refs(market))
+    held = {ds: list(_dq_critical({"dq": rs}, ds)) for ds in rs}   # payment/forecast HOLD for critical DQ failures
+    q["gating"]["held_ids"] = {ds: ids for ds, ids in held.items() if ids}
+    b = next((json.loads(f.read_text(encoding="utf-8")) for f in (BENCH_PATH, BENCH_FALLBACK) if f.exists()), None)
+    if b:
+        q["benchmark"] = {"rows": b["rows"], "summary": b["summary"]}
+    return q, rs
 
 
 def _kpis(ledger, fc, ladder, metrics, trends, fx, payables, asof) -> dict:
@@ -105,7 +131,7 @@ def _sales(pos: dict | None, ledger, asof) -> dict:
             "store_trends": detect_sales_trends(ledger["pos_sales"], asof)}
 
 
-def _compute(ledger, market, mjson, asof, policy, full: bool = True) -> dict:
+def _compute(ledger, market, mjson, asof, policy, full: bool = True, quality: dict | None = None) -> dict:
     """One snapshot body (without alerts/delta). full=False skips the variance backtest (prior snapshot)."""
     scores, metrics, ttp = score_open_book(ledger, asof=asof)
     fc = forecast_13w(ledger, scores, ttp, market, asof=asof, policy=policy, n_paths=5000 if full else 2000)
@@ -134,6 +160,7 @@ def _compute(ledger, market, mjson, asof, policy, full: bool = True) -> dict:
         "policy": policy,
         "payables": payables or {},
         "sales": _sales(pos, ledger, asof),
+        **({"quality": quality} if quality else {}),
     }
 
 
@@ -154,13 +181,15 @@ def run_all(asof: str = ASOF, write: bool = True, market=None, verbose: bool = F
     ledger = generate(seed=SEED, asof=asof); lap("ledger")
     market = market or fetch_all(); lap("market")
     mjson = to_json(market)
+    quality, ledger["dq"] = quality_block(ledger, market); lap("quality")  # ledger['dq'] gates training + AP holds
 
     t0 = pd.Timestamp(asof) - pd.Timedelta(days=PRIOR_DAYS)
     prior = jsonable(_compute(truncate(ledger, t0), market, _prior_market_json(market, mjson, t0), t0, policy, full=False))
     prior["alerts"], prior["delta"] = tier_alerts(prior), []
     lap("prior")
 
-    snap = jsonable(_compute(ledger, market, mjson, asof, policy)); lap("current")
+    snap = jsonable(_compute(ledger, market, mjson, asof, policy, quality=quality)); lap("current")
+    snap["kpis"]["dq_score"], snap["kpis"]["dq_grade"] = quality["overall"]["score"], quality["overall"]["grade"]
     snap["alerts"] = jsonable(tier_alerts(snap, prior))
     snap["delta"] = jsonable(diff(prior, snap))
     snap["generated_at"] = datetime.now().isoformat(timespec="seconds")
@@ -199,4 +228,7 @@ if __name__ == "__main__":
           f"ens AUC {s['model_metrics']['ens']['auc']:.3f}")
     print(f"next run {k['next_payment_run_date']} {m(k['next_payment_run_usd'])}  AP held {m(k['ap_held_usd'])}  "
           f"discounts {m(k['discount_savings_usd'])}  POS 7d {m(k['pos_7d_sales'])}  POS MAPE {s['sales']['mape']:.1%}")
+    q = s["quality"]
+    print(f"data quality {q['overall']['score']} {q['overall']['grade']}  checks {q['overall']['n_checks']}  "
+          f"critical fails {q['overall']['n_failed_critical']}  held {q['gating']['held_ids']}")
     print(f"alerts {len(s['alerts'])}  delta {len(s['delta'])}  scores {len(s['scores'])}  -> {out_dir() / 'snapshot.json'}")

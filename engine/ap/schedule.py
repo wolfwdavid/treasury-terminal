@@ -16,9 +16,11 @@ def discount_apr_pct(discount_pct: float, terms_days: int, discount_days: int) -
 
 
 def build_ap_schedule(vendors: pd.DataFrame, vendor_invoices: pd.DataFrame, asof, deposit_rate: float,
-                      tbill_cey_pct: float, po_prices: dict | None = None) -> pd.DataFrame:
+                      tbill_cey_pct: float, po_prices: dict | None = None,
+                      dq_hold: dict[str, list[str]] | None = None) -> pd.DataFrame:
     """One row per open vendor invoice. deposit_rate: fraction act/360 (policy); tbill_cey_pct: percent, 365 basis.
-    vendors.discount_pct is percent (2.0 for 2/10 net 45). Held rows keep a would-be pay_date but cash_usd = 0."""
+    vendors.discount_pct is percent (2.0 for 2/10 net 45). Held rows keep a would-be pay_date but cash_usd = 0.
+    dq_hold: {'invoice_no/source': [critical check ids]} from the data-quality gate; those rows are held too."""
     asof = _d(asof)
     first_run = next_run_dates(asof, 1)[0]
     hurdle = max(deposit_rate * 365 / 360 * 100, tbill_cey_pct)   # opportunity cost of paying early
@@ -29,6 +31,12 @@ def build_ap_schedule(vendors: pd.DataFrame, vendor_invoices: pd.DataFrame, asof
         vend = v.loc[inv["vendor_id"]]
         m = three_way_match(inv, po_prices=po_prices, duplicate_of=dups.get(i))
         hold = m["status"] == "EXCEPTION"
+        dq_fail = (dq_hold or {}).get(f"{inv['invoice_no']}/{inv['source']}")
+        if dq_fail and not hold:  # critical data-quality failure the 3-way match missed: hold it too (counted once)
+            hold = True
+            m = {**m, "status": "EXCEPTION", "exceptions": m["exceptions"] + [{
+                "code": "DATA_QUALITY", "amount_at_risk_usd": round(float(inv["amount_usd"]), 2),
+                "detail": "critical data-quality check(s) failed: " + ", ".join(dq_fail)}]}
         pay = max(payment_date(inv["due_date"]), first_run)         # already-late invoices go on the next run
         pct = float(vend["discount_pct"] or 0)
         eligible = take = False

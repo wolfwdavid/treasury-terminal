@@ -7,7 +7,7 @@ import pandas as pd
 from engine.ap.schedule import build_ap_schedule, projected_purchases
 from engine.contracts import ASOF, HORIZON_WEEKS
 from engine.data.generator import PO_PRICES
-from engine.forecast.sales import forecast_pos
+from engine.forecast.sales import forecast_pos, implausible_days
 from engine.forecast.twcf import billing_kernel, bucket, deterministic, load_policy
 
 MC_SEED = 7
@@ -102,12 +102,25 @@ def _actuals(cash_history: pd.DataFrame, first_monday: pd.Timestamp, n: int = 4)
     return out
 
 
+def _dq_critical(ledger, dataset: str) -> dict[str, list[str]]:
+    """{record id: critical check ids} for records with a critical data-quality failure (ledger['dq'] from the pipeline).
+    Uniqueness checks flag both copies of a duplicate; find_duplicates already holds the later copy and keeps the
+    original payable, so they are left to the 3-way match."""
+    rs = (ledger.get("dq") or {}).get(dataset)
+    if rs is None:
+        return {}
+    from engine.quality import CHECKS
+    crit = {c.id for c in CHECKS if c.severity == "critical" and c.dimension != "uniqueness"}
+    out = {i: [f for f in fl if f in crit] for i, fl in zip(rs.id[rs.critical], rs.failed_check_ids[rs.critical])}
+    return {i: fl for i, fl in out.items() if fl}
+
+
 def vendor_ap(ledger, asof, market, policy: dict, edges: np.ndarray) -> dict:
     """Vendor cash-out per forecast week: open invoices on their Tue/Thu run (HOLD excluded, discounts taken where
     TAKE) plus run-rate purchases not yet invoiced. Also the held amount per week and the open schedule itself."""
     asof = pd.Timestamp(asof)
     sched = build_ap_schedule(ledger["vendors"], ledger["vendor_invoices"], asof, policy["deposit_rate"],
-                              market["tbills"]["13w"]["cey"], po_prices=PO_PRICES)
+                              market["tbills"]["13w"]["cey"], po_prices=PO_PRICES, dq_hold=_dq_critical(ledger, "vendor_invoices"))
     proj = projected_purchases(ledger["vendors"], ledger["vendor_invoices"], asof, int(edges[-1]),
                                sched.attrs["hurdle_pct"])
     W = len(edges) - 1
@@ -139,7 +152,8 @@ def forecast_13w(ledger, scores, ttp, market, asof=ASOF, n_paths: int = 5000, po
     det = deterministic(ledger, ttp, asof, market["fx_spot"], ids=ids, weeks=HORIZON_WEEKS, hazard=haz)
     W = HORIZON_WEEKS
     ap = vendor_ap(ledger, asof, market, policy, det["edges"]) if "vendor_invoices" in ledger else None
-    pos = forecast_pos(ledger["pos_sales"], asof, n_paths=n_paths, seed=seed) if "pos_sales" in ledger else None
+    pos = forecast_pos(ledger["pos_sales"], asof, n_paths=n_paths, seed=seed,
+                       exclude_dates=implausible_days((ledger.get("dq") or {}).get("pos_sales")))         if "pos_sales" in ledger else None
     rec_ar, disb_other = det["receipts"], det["disb"]
     rec_pos = pos["paths_weekly"].mean(axis=0) if pos else np.zeros(W)
     disb_vendor = ap["open"] + ap["projected"] if ap else np.zeros(W)
