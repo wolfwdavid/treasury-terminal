@@ -1,6 +1,6 @@
 # Counter: 90-second demo script
 
-**Setup (before going on stage):** open `http://localhost:8000/counter.html` on a phone-sized window or a phone. Click **RESET DEMO**. Ask one question beforehand so Gemma 4 is warm. Allow microphone access in Chrome. Volume up.
+**Setup (before going on stage):** open `http://localhost:8000/counter.html` on a phone-sized window or a phone. Click **RESET DEMO**. Allow microphone access in Chrome. Volume up.
 
 | Time | Do | Say |
 |---|---|---|
@@ -14,7 +14,7 @@
 | 0:52 | Choose **粵**, tap the chip 「今日賣咗幾多？」 or speak it | "Owners ask in their own language. Cantonese." The phone answers aloud: $20 confirmed, one unresolved. |
 | 1:02 | Choose **EN**, ask "Can I afford a $150 order before rent?" | "Now a real decision." Answer: **−$30**. "Five hundred in cash, plus twenty in sales, minus four hundred rent, minus one-fifty. Thirty short. And it tells us it left out the unclear sale." |
 | 1:15 | Tap **Remove opening cash**, ask again | "If we don't know the cash on hand, it asks. A missing fact never becomes zero." |
-| 1:22 | Show the answer card's **supporting events** | "Every answer traces back to the moments behind it. The arithmetic is plain code; the AI only listens and explains. It runs locally on Gemma 4, so the shop's data stays with the shop." |
+| 1:22 | Show the answer card's **supporting events** | "Every answer traces back to the moments behind it. The arithmetic is plain code, and the answers come from checked templates in Cantonese, Mandarin and English, so a model can never misstate a number to the owner." |
 | 1:28 | (end) | "A memory the owners can trust, and one they can hand to whoever opens the shop next." |
 
 **Backup lines if asked:**

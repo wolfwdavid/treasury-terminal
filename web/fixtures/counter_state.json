@@ -1,0 +1,22 @@
+{
+  "shop": {"name": "Lucky Bloom Flowers", "label": "SYNTHETIC DEMO SHOP"},
+  "opening_cash": 500,
+  "events": [
+    {"id": "ev-001", "observed_at": "2026-12-05T10:02:00-05:00", "type": "sale", "item": "vase", "quantity": 1, "unit": "vase", "amount": 20, "currency": "USD", "language": "yue",
+     "source": {"kind": "staged_clip", "ref": "clip-01-vase-sale", "label": "STAGED"}, "transcript_original": "呢個花樽二十蚊。多謝，收你二十蚊現金。", "transcript_en": "This vase is twenty dollars. Thanks, twenty dollars cash received.",
+     "review_state": "confirmed", "supplier": null, "due_date": null, "corrects": null, "dedupe_key": "clip-01-vase-sale"},
+    {"id": "ev-002", "observed_at": "2026-12-05T10:15:00-05:00", "type": "price_inquiry", "item": "orchid pot", "quantity": null, "unit": null, "amount": 30, "currency": "USD", "language": "cmn",
+     "source": {"kind": "staged_clip", "ref": "clip-02-price-inquiry", "label": "STAGED"}, "transcript_original": "这盆兰花多少钱？——三十块。——好，我再看看。", "transcript_en": "How much is this orchid? -- Thirty. -- OK, I'll keep looking.",
+     "review_state": "confirmed", "supplier": null, "due_date": null, "corrects": null, "dedupe_key": "clip-02-price-inquiry"},
+    {"id": "ev-003", "observed_at": "2026-12-05T10:31:00-05:00", "type": "possible_sale", "item": "bouquet", "quantity": null, "unit": null, "amount": null, "currency": "USD", "language": "mixed",
+     "source": {"kind": "staged_clip", "ref": "clip-03-unclear-handoff", "label": "STAGED"}, "transcript_original": "OK 呢扎… [inaudible] …thank you 啊", "transcript_en": "OK, this bunch... [inaudible] ...thank you",
+     "review_state": "unresolved", "supplier": null, "due_date": null, "corrects": null, "dedupe_key": "clip-03-unclear-handoff"},
+    {"id": "ev-004", "observed_at": "2026-12-05T11:05:00-05:00", "type": "supplier_order", "item": "bedding plants", "quantity": 6, "unit": "trays", "amount": null, "currency": "USD", "language": "yue",
+     "source": {"kind": "staged_clip", "ref": "clip-04-phone-order", "label": "STAGED"}, "transcript_original": "喂，我要六盤，禮拜五送到得唔得？", "transcript_en": "Hello, I want six trays, can you deliver by Friday?",
+     "review_state": "confirmed", "supplier": null, "due_date": "2026-12-11", "corrects": null, "dedupe_key": "clip-04-phone-order"}
+  ],
+  "obligations": [{"id": "ob-rent", "label": "Rent", "amount": 400, "due_date": "2026-12-11"}],
+  "totals": {"confirmed_sales": 20, "unresolved_count": 1, "possible_sales_amount_known": 0,
+    "supplier_orders": [{"item": "bedding plants", "quantity": 6, "unit": "trays", "confirmed": null}]},
+  "coverage": {"from": "2026-12-05T10:00:00-05:00", "to": "2026-12-05T11:10:00-05:00", "gaps": []}
+}

@@ -1,0 +1,46 @@
+/* Counter (Chinatown demo): phone-first, large type; reuses tokens from styles.css */
+body.counter { font:16px/1.45 var(--sans); }
+.c-head { position:sticky; top:0; z-index:10; padding:12px 16px; background:var(--panel); border-bottom:1px solid var(--border); backdrop-filter:blur(8px); }
+.c-head h1 { margin:0; font:700 24px var(--sans); color:var(--accent); flex:1; min-width:0; overflow-wrap:anywhere; }
+.c-back { font:12px var(--mono); text-decoration:none; }
+.c-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:6px; }
+.c-tag { font:600 12px var(--mono); letter-spacing:.12em; padding:3px 8px; border:1px solid var(--border-bright); border-radius:4px; color:var(--accent); }
+.c-tag.warn, .c-chip.warn { color:var(--warn); border-color:var(--warn); }
+.c-main { max-width:560px; margin:0 auto; padding:12px 16px 40px; display:grid; gap:12px; }
+.c-card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:14px; min-width:0; }
+.c-lbl { font:600 12px var(--mono); letter-spacing:.14em; color:var(--dim); margin-bottom:8px; }
+.c-big { font:700 64px/1 var(--sans); color:var(--up); margin:4px 0 10px; }
+.c-chip { display:inline-block; font:600 14px var(--mono); padding:6px 10px; border:1px solid var(--border-bright); border-radius:999px; background:none; color:var(--text); cursor:pointer; }
+.c-rec { display:flex; gap:12px; align-items:center; }
+.c-recbtn { flex:none; width:110px; height:56px; border-radius:28px; border:2px solid var(--dim); background:none; color:var(--dim); font:700 18px var(--mono); cursor:pointer; }
+.c-recbtn[aria-pressed=true] { border-color:var(--down); color:var(--down); box-shadow:0 0 18px rgba(255,95,99,.35); }
+.c-recnote { font-size:13px; color:var(--dim); }
+.btn { font:600 14px var(--mono); padding:10px 12px; border-radius:6px; border:1px solid var(--border-bright); background:var(--glass); color:var(--text); cursor:pointer; min-height:44px; }
+.btn.ok { border-color:var(--up); color:var(--up); } .btn.danger { border-color:var(--down); color:var(--down); } .btn.ghost { background:none; }
+.btn:disabled { opacity:.4; cursor:not-allowed; }
+.c-langs { display:flex; gap:6px; margin-bottom:8px; }
+.c-langs button { flex:1; min-height:48px; font:700 20px var(--sans); background:none; border:1px solid var(--border-bright); border-radius:6px; color:var(--dim); cursor:pointer; }
+.c-langs button[aria-pressed=true] { background:var(--accent); color:var(--bg); }
+.c-ask { display:flex; gap:6px; }
+.c-ask input { flex:1; min-width:0; font-size:16px; padding:10px; border-radius:6px; border:1px solid var(--border-bright); background:var(--bg); }
+.c-chips { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
+.c-chips button { font:15px var(--sans); text-align:left; padding:8px 10px; border-radius:8px; border:1px dashed var(--border-bright); background:none; color:var(--accent2); cursor:pointer; }
+.c-ans { margin-top:10px; border-left:3px solid var(--accent); padding:8px 10px; background:var(--glass); }
+.c-ans .a { font-size:20px; font-weight:700; }
+.c-ans .en { color:var(--dim); margin-top:4px; }
+.c-miss { margin-top:8px; padding:8px; border:1px solid var(--warn); color:var(--warn); border-radius:6px; font-weight:700; }
+.c-ev { padding:10px 0; border-top:1px solid var(--border); scroll-margin-top:110px; }
+.c-ev:first-child { border-top:0; }
+.c-ev.hl { outline:2px solid var(--accent2); outline-offset:4px; border-radius:4px; }
+.c-ev .t { display:flex; gap:8px; justify-content:space-between; flex-wrap:wrap; font-weight:700; }
+.c-ev .o { font-size:15px; margin-top:4px; }
+.c-ev .e, .c-ev .m { color:var(--dim); font-size:13px; }
+.c-ev .acts { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+.c-ev input { width:90px; font-size:16px; padding:8px; border-radius:6px; border:1px solid var(--border-bright); background:var(--bg); }
+.c-amt { font:700 18px var(--mono); }
+.c-amt s { color:var(--dim); font-weight:400; margin-right:6px; }
+.c-src { font:600 11px var(--mono); padding:2px 6px; border:1px solid var(--warn); color:var(--warn); border-radius:3px; }
+.c-flash { font:600 13px var(--mono); color:var(--accent2); margin-top:4px; }
+.c-reset { width:100%; min-height:52px; }
+.c-foot { font-size:12px; text-align:center; }
+.c-empty { color:var(--dim); }

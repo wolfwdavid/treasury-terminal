@@ -150,6 +150,15 @@ agent "How good is our data?".
 - Dry run only: no real money moves.
 - All figures in the UI come from the snapshot; none are hard-coded.
 
+## Chinatown counter assistant (demo)
+
+A phone page for a fictional flower shop. Start the server, open `http://localhost:8000/counter.html` (or use the **COUNTER (CHINATOWN DEMO)** link in the top bar), then press **RESET DEMO**. The API is under `/api/counter` (`state`, `reset`, `events`, `events/{id}/review`, `events/{id}/correct`, `opening_cash`, `ask`).
+
+- **Staged and synthetic:** the shop is marked SYNTHETIC DEMO SHOP, and every counter event is a scripted clip marked STAGED. Nothing records live audio. The MIC button uses the browser's own speech recognition only to type a question. All money is simulated, and events are saved in `out/counter_events.json`.
+- **Money:** every figure is calculated in Python. Price inquiries never count as sales. An unknown amount stays unknown and is never added as $0. The walkthrough works out to $500 + $20 − $400 − $150 = −$30, and the unclear sale is left out with an explanation. If opening cash is removed, the assistant asks for it.
+- **Languages:** Cantonese (`yue`, Traditional, voice `zh-HK`), Mandarin (`cmn`, Simplified, `zh-CN`) and English (`en-US`). Answers come from fixed templates, so they work with `LLM_PROVIDER=none`. Rewording them with the local LLM is opt-in (`COUNTER_LLM_PHRASE=1`), because in testing Gemma 4 E4B sometimes put the right dollar figures in the wrong places.
+- **Tested:** over HTTP, with questions in Cantonese, Mandarin, English and one mixed question ("Can I afford 150蚊 order before rent?"), and in headless Chrome at 390×844 and 1440×900. Speech recognition and voices have not been tested on a real phone.
+
 ## Sponsor tech
 
 - **Gemma 4 by Google DeepMind**, running locally through Ollama, is the default agent model and also reads paper invoice photos (`gemma4:e4b` vision). Ledger and vendor data never leave the machine.
