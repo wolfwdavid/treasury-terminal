@@ -147,7 +147,7 @@ async function ask(question) {
 function highlight(id) {
   document.querySelectorAll('.c-ev.hl').forEach(n => n.classList.remove('hl'));
   const n = document.querySelector(`#history [data-id="${CSS.escape(id)}"]`) ?? document.getElementById('ev-' + id);
-  if (n) { n.classList.add('hl'); n.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  if (n) { showPane(n.closest('.c-pane')?.id); n.classList.add('hl'); n.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 }
 
 async function onEventAction(btn) {
@@ -182,7 +182,15 @@ document.addEventListener('click', e => {
 $('ask-form').addEventListener('submit', e => { e.preventDefault(); ask($('ask-q').value); });
 $('mic').addEventListener('click', toggleMic);
 $('rec').addEventListener('click', () => { const on = $('rec').getAttribute('aria-pressed') !== 'true'; $('rec').setAttribute('aria-pressed', String(on)); $('rec').textContent = on ? '● REC' : 'PAUSED'; });
-$('unres').addEventListener('click', () => $('review-sec').scrollIntoView({ behavior: 'smooth' }));
+$('unres').addEventListener('click', () => { showPane('review-sec'); $('review-sec').scrollIntoView({ behavior: 'smooth' }); });
+// phone: one records pane at a time (tabs); desktop shows all panes
+function showPane(id) {
+  if (!id) return;
+  document.querySelectorAll('.c-tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === id)));
+  document.querySelectorAll('.c-pane').forEach(p => p.classList.toggle('on', p.id === id));
+}
+document.querySelectorAll('.c-tabs [data-tab]').forEach(b => b.addEventListener('click', () => showPane(b.dataset.tab)));
+showPane('review-sec');
 $('cash-rm').addEventListener('click', () => act('/opening_cash', { amount: null }));
 $('cash-set').addEventListener('click', () => act('/opening_cash', { amount: 500 }));
 $('reset').addEventListener('click', async () => { if (await act('/reset', {}) != null) $('answer').innerHTML = ''; });

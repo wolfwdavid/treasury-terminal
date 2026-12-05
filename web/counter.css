@@ -44,3 +44,26 @@ body.counter { font:16px/1.45 var(--sans); }
 .c-reset { width:100%; min-height:52px; }
 .c-foot { font-size:12px; text-align:center; }
 .c-empty { color:var(--dim); }
+
+/* records tabs: desktop shows every pane; phones show one at a time to keep the page short */
+.c-tabs { display:none; }
+@media (max-width: 760px) {
+  .c-main { gap:8px; padding:8px 12px 24px; }
+  .c-head { padding:8px 12px; }
+  .c-head h1 { font-size:18px; }
+  .c-card { padding:10px; border-radius:8px; }
+  .c-rec { gap:8px; }
+  .c-recbtn { width:84px; height:40px; font-size:14px; }
+  .c-recnote { font-size:11px; }
+  .c-big { font-size:48px; margin:0 0 6px; }
+  .c-langs button { min-height:40px; font-size:17px; }
+  .c-chips { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; }
+  .c-chips button { flex:none; white-space:nowrap; font-size:14px; }
+  .c-tabs { display:flex; gap:4px; position:sticky; top:52px; z-index:5; background:var(--bg); padding:4px 0; }
+  .c-tabs button { flex:1; min-height:40px; font:600 12px var(--mono); letter-spacing:.08em; border:1px solid var(--border-bright); border-radius:6px; background:none; color:var(--dim); cursor:pointer; }
+  .c-tabs button[aria-selected=true] { background:var(--accent); color:var(--bg); border-color:var(--accent); }
+  .c-pane { display:none; }
+  .c-pane.on { display:block; }
+  .c-pane .c-lbl { display:none; }
+  .c-reset { min-height:44px; }
+}

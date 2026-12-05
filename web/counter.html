@@ -56,22 +56,29 @@
     <div id="answer" aria-live="polite"></div>
   </section>
 
-  <section class="c-card" id="review-sec" aria-label="Review queue">
+  <nav class="c-tabs" role="tablist" aria-label="Shop records">
+    <button role="tab" data-tab="review-sec" aria-selected="true">REVIEW</button>
+    <button role="tab" data-tab="orders-sec" aria-selected="false">ORDERS</button>
+    <button role="tab" data-tab="bills-sec" aria-selected="false">BILLS</button>
+    <button role="tab" data-tab="history-sec" aria-selected="false">HISTORY</button>
+  </nav>
+
+  <section class="c-card c-pane" id="review-sec" aria-label="Review queue">
     <div class="c-lbl">REVIEW QUEUE</div>
     <div id="review"></div>
   </section>
 
-  <section class="c-card" aria-label="Orders">
+  <section class="c-card c-pane" id="orders-sec" aria-label="Orders">
     <div class="c-lbl">ORDERS</div>
     <div id="orders"></div>
   </section>
 
-  <section class="c-card" aria-label="Obligations">
+  <section class="c-card c-pane" id="bills-sec" aria-label="Obligations">
     <div class="c-lbl">OBLIGATIONS</div>
     <div id="obligations"></div>
   </section>
 
-  <section class="c-card" aria-label="Counter history">
+  <section class="c-card c-pane" id="history-sec" aria-label="Counter history">
     <div class="c-lbl">COUNTER HISTORY <span class="dim">· replaying a clip must not double count</span></div>
     <div id="history"></div>
   </section>
