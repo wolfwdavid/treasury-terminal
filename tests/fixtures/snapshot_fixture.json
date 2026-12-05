@@ -1,0 +1,1089 @@
+{
+ "asof": "2026-12-04",
+ "generated_at": "2026-12-05T10:45:00-05:00",
+ "version": "fixture-1",
+ "kpis": {
+  "operating_cash": 14200000,
+  "buffer": 8100000,
+  "idle_cash": 6100000,
+  "investable": 2750000,
+  "blended_yield": 0.5,
+  "cash_at_risk": 8600000,
+  "dso": 47.2,
+  "bpdso": 38.5,
+  "add": 8.7,
+  "coverage_weeks": 3.5,
+  "low_conf_ar_share": 0.12,
+  "fx_var95": 182000
+ },
+ "market": {
+  "asof": "2026-12-04",
+  "rates": {
+   "SOFR": 3.93,
+   "EFFR": 3.89,
+   "OBFR": 3.88
+  },
+  "tbills": {
+   "4w": {
+    "bdr": 3.8,
+    "cey": 3.87
+   },
+   "8w": {
+    "bdr": 3.76,
+    "cey": 3.84
+   },
+   "13w": {
+    "bdr": 3.72,
+    "cey": 3.81
+   },
+   "26w": {
+    "bdr": 3.64,
+    "cey": 3.76
+   }
+  },
+  "fx_pairs": {
+   "EURUSD": 1.0512,
+   "GBPUSD": 1.2704,
+   "USDJPY": 151.62
+  },
+  "spark": {
+   "SOFR": [
+    3.98,
+    3.978,
+    3.976,
+    3.974,
+    3.972,
+    3.97,
+    3.968,
+    3.966,
+    3.964,
+    3.962,
+    3.96,
+    3.958,
+    3.956,
+    3.954,
+    3.952,
+    3.95,
+    3.948,
+    3.946,
+    3.944,
+    3.942,
+    3.94,
+    3.938,
+    3.936,
+    3.934,
+    3.932,
+    3.93,
+    3.928,
+    3.926,
+    3.924,
+    3.922
+   ],
+   "DTB3": [
+    3.95,
+    3.946,
+    3.942,
+    3.938,
+    3.934,
+    3.93,
+    3.926,
+    3.922,
+    3.918,
+    3.914,
+    3.91,
+    3.906,
+    3.902,
+    3.898,
+    3.894,
+    3.89,
+    3.886,
+    3.882,
+    3.878,
+    3.874,
+    3.87,
+    3.866,
+    3.862,
+    3.858,
+    3.854,
+    3.85,
+    3.846,
+    3.842,
+    3.838,
+    3.834,
+    3.83,
+    3.826,
+    3.822,
+    3.818,
+    3.814,
+    3.81,
+    3.806,
+    3.802,
+    3.798,
+    3.794,
+    3.79,
+    3.786,
+    3.782,
+    3.778,
+    3.774,
+    3.77,
+    3.766,
+    3.762,
+    3.758,
+    3.754,
+    3.75,
+    3.746,
+    3.742,
+    3.738,
+    3.734,
+    3.73,
+    3.726,
+    3.722,
+    3.718,
+    3.714
+   ],
+   "EURUSD": [
+    1.04,
+    1.0402,
+    1.0404,
+    1.0406,
+    1.0408,
+    1.041,
+    1.0412,
+    1.0414,
+    1.0416,
+    1.0418,
+    1.042,
+    1.0422,
+    1.0424,
+    1.0426,
+    1.0428,
+    1.043,
+    1.0432,
+    1.0434,
+    1.0436,
+    1.0438,
+    1.044,
+    1.0442,
+    1.0444,
+    1.0446,
+    1.0448,
+    1.045,
+    1.0452,
+    1.0454,
+    1.0456,
+    1.0458,
+    1.046,
+    1.0462,
+    1.0464,
+    1.0466,
+    1.0468,
+    1.047,
+    1.0472,
+    1.0474,
+    1.0476,
+    1.0478,
+    1.048,
+    1.0482,
+    1.0484,
+    1.0486,
+    1.0488,
+    1.049,
+    1.0492,
+    1.0494,
+    1.0496,
+    1.0498,
+    1.05,
+    1.0502,
+    1.0504,
+    1.0506,
+    1.0508,
+    1.051,
+    1.0512,
+    1.0514,
+    1.0516,
+    1.0518
+   ]
+  },
+  "trends": {
+   "DTB3": {
+    "slope_bp_per_month": -6.1,
+    "dir": "down"
+   },
+   "EURUSD": {
+    "slope_bp_per_month": 12.0,
+    "dir": "up"
+   }
+  }
+ },
+ "sources": [
+  {
+   "key": "nyfed",
+   "label": "NY Fed SOFR/EFFR",
+   "ok": true,
+   "stale": false,
+   "fetched_at": "2026-12-05T10:40:00-05:00",
+   "data_date": "2026-12-04"
+  },
+  {
+   "key": "treasury",
+   "label": "US Treasury bill rates",
+   "ok": true,
+   "stale": false,
+   "fetched_at": "2026-12-05T10:40:00-05:00",
+   "data_date": "2026-12-04"
+  },
+  {
+   "key": "fred",
+   "label": "FRED history",
+   "ok": true,
+   "stale": false,
+   "fetched_at": "2026-12-05T10:40:00-05:00",
+   "data_date": "2026-12-04"
+  },
+  {
+   "key": "frankfurter",
+   "label": "ECB / Frankfurter FX",
+   "ok": true,
+   "stale": false,
+   "fetched_at": "2026-12-05T10:40:00-05:00",
+   "data_date": "2026-12-04"
+  },
+  {
+   "key": "ledger",
+   "label": "Synthetic ledger",
+   "ok": true,
+   "stale": false,
+   "fetched_at": "2026-12-05T10:40:00-05:00",
+   "data_date": "2026-12-04"
+  }
+ ],
+ "forecast": {
+  "weeks": [
+   {
+    "week": 1,
+    "week_start": "2026-12-07",
+    "receipts": 3520000,
+    "disbursements": 3340000,
+    "net": 180000,
+    "end_det": 14380000,
+    "p5": 13400000,
+    "p50": 14380000,
+    "p95": 15360000
+   },
+   {
+    "week": 2,
+    "week_start": "2026-12-14",
+    "receipts": 3640000,
+    "disbursements": 4360000,
+    "net": -720000,
+    "end_det": 13660000,
+    "p5": 12600000,
+    "p50": 13660000,
+    "p95": 14720000
+   },
+   {
+    "week": 3,
+    "week_start": "2026-12-21",
+    "receipts": 3400000,
+    "disbursements": 4120000,
+    "net": -720000,
+    "end_det": 12940000,
+    "p5": 11800000,
+    "p50": 12940000,
+    "p95": 14080000
+   },
+   {
+    "week": 4,
+    "week_start": "2026-12-28",
+    "receipts": 3520000,
+    "disbursements": 4290000,
+    "net": -770000,
+    "end_det": 12170000,
+    "p5": 10950000,
+    "p50": 12170000,
+    "p95": 13390000
+   },
+   {
+    "week": 5,
+    "week_start": "2027-01-04",
+    "receipts": 3640000,
+    "disbursements": 4610000,
+    "net": -970000,
+    "end_det": 11200000,
+    "p5": 9900000,
+    "p50": 11200000,
+    "p95": 12500000
+   },
+   {
+    "week": 6,
+    "week_start": "2027-01-11",
+    "receipts": 3400000,
+    "disbursements": 4220000,
+    "net": -820000,
+    "end_det": 10380000,
+    "p5": 9000000,
+    "p50": 10380000,
+    "p95": 11760000
+   },
+   {
+    "week": 7,
+    "week_start": "2027-01-18",
+    "receipts": 3520000,
+    "disbursements": 3040000,
+    "net": 480000,
+    "end_det": 10860000,
+    "p5": 9400000,
+    "p50": 10860000,
+    "p95": 12320000
+   },
+   {
+    "week": 8,
+    "week_start": "2027-01-25",
+    "receipts": 3640000,
+    "disbursements": 2860000,
+    "net": 780000,
+    "end_det": 11640000,
+    "p5": 10100000,
+    "p50": 11640000,
+    "p95": 13180000
+   },
+   {
+    "week": 9,
+    "week_start": "2027-02-01",
+    "receipts": 3400000,
+    "disbursements": 2820000,
+    "net": 580000,
+    "end_det": 12220000,
+    "p5": 10600000,
+    "p50": 12220000,
+    "p95": 13840000
+   },
+   {
+    "week": 10,
+    "week_start": "2027-02-08",
+    "receipts": 3520000,
+    "disbursements": 3640000,
+    "net": -120000,
+    "end_det": 12100000,
+    "p5": 10400000,
+    "p50": 12100000,
+    "p95": 13800000
+   },
+   {
+    "week": 11,
+    "week_start": "2027-02-15",
+    "receipts": 3640000,
+    "disbursements": 3060000,
+    "net": 580000,
+    "end_det": 12680000,
+    "p5": 10900000,
+    "p50": 12680000,
+    "p95": 14460000
+   },
+   {
+    "week": 12,
+    "week_start": "2027-02-22",
+    "receipts": 3400000,
+    "disbursements": 2920000,
+    "net": 480000,
+    "end_det": 13160000,
+    "p5": 11300000,
+    "p50": 13160000,
+    "p95": 15020000
+   },
+   {
+    "week": 13,
+    "week_start": "2027-03-01",
+    "receipts": 3520000,
+    "disbursements": 3140000,
+    "net": 380000,
+    "end_det": 13540000,
+    "p5": 11600000,
+    "p50": 13540000,
+    "p95": 15480000
+   }
+  ],
+  "cash_at_risk": 8600000,
+  "min_week": 6,
+  "buffer": 8100000,
+  "opening_cash": 14200000,
+  "actuals": [
+   {
+    "week_start": "2026-11-09",
+    "end_balance": 14500000
+   },
+   {
+    "week_start": "2026-11-16",
+    "end_balance": 14350000
+   },
+   {
+    "week_start": "2026-11-23",
+    "end_balance": 14200000
+   },
+   {
+    "week_start": "2026-11-30",
+    "end_balance": 14050000
+   }
+  ]
+ },
+ "variance": {
+  "weeks": [
+   {
+    "week_start": "2026-11-09",
+    "forecast": 14000000,
+    "actual": 13850000,
+    "variance": -150000,
+    "pct": -0.0107
+   },
+   {
+    "week_start": "2026-11-16",
+    "forecast": 14100000,
+    "actual": 14050000,
+    "variance": -50000,
+    "pct": -0.0035
+   },
+   {
+    "week_start": "2026-11-23",
+    "forecast": 14300000,
+    "actual": 14150000,
+    "variance": -150000,
+    "pct": -0.0105
+   },
+   {
+    "week_start": "2026-11-30",
+    "forecast": 14250000,
+    "actual": 14200000,
+    "variance": -50000,
+    "pct": -0.0035
+   }
+  ],
+  "by_category": [
+   {
+    "category": "receipts",
+    "forecast": 13900000,
+    "actual": 13520000,
+    "variance": -380000
+   },
+   {
+    "category": "payroll",
+    "forecast": -6200000,
+    "actual": -6200000,
+    "variance": 0
+   },
+   {
+    "category": "ap",
+    "forecast": -4100000,
+    "actual": -4330000,
+    "variance": -230000
+   }
+  ],
+  "wape": 0.061,
+  "bias": -0.018,
+  "waterfall": [
+   {
+    "label": "Forecast",
+    "value": 14250000
+   },
+   {
+    "label": "Receipts timing",
+    "value": -380000
+   },
+   {
+    "label": "AP",
+    "value": -230000
+   },
+   {
+    "label": "Other",
+    "value": 560000
+   },
+   {
+    "label": "Actual",
+    "value": 14200000
+   }
+  ]
+ },
+ "scores": [
+  {
+   "invoice_id": "INV-004812",
+   "customer_id": "C001",
+   "customer_name": "Halcyon Logistics",
+   "currency": "USD",
+   "amount_usd": 412000,
+   "issue_date": "2026-09-29",
+   "due_date": "2026-11-13",
+   "age_days": 66,
+   "days_to_due": -21,
+   "p_lr": 0.38,
+   "p_beta": 0.41,
+   "beta_lo": 0.29,
+   "beta_hi": 0.54,
+   "p_surv": 0.35,
+   "rules_pts": 6,
+   "grade": "D",
+   "rules_fired": [
+    "prior_late_3of5",
+    "cusum_alarm"
+   ],
+   "p_ens": 0.385,
+   "disagreement": 0.06,
+   "low_confidence": true,
+   "p_paid_30d": 0.485,
+   "is_overdue": true
+  },
+  {
+   "invoice_id": "INV-004790",
+   "customer_id": "C002",
+   "customer_name": "Brightwater Foods",
+   "currency": "EUR",
+   "amount_usd": 286500,
+   "issue_date": "2026-10-29",
+   "due_date": "2026-12-13",
+   "age_days": 36,
+   "days_to_due": 9,
+   "p_lr": 0.86,
+   "p_beta": 0.83,
+   "beta_lo": 0.74,
+   "beta_hi": 0.9,
+   "p_surv": 0.81,
+   "rules_pts": 1,
+   "grade": "A",
+   "rules_fired": [],
+   "p_ens": 0.85,
+   "disagreement": 0.05,
+   "low_confidence": false,
+   "p_paid_30d": 0.95,
+   "is_overdue": false
+  },
+  {
+   "invoice_id": "INV-004833",
+   "customer_id": "C003",
+   "customer_name": "Northwind Retail",
+   "currency": "USD",
+   "amount_usd": 241000,
+   "issue_date": "2026-11-05",
+   "due_date": "2026-12-20",
+   "age_days": 29,
+   "days_to_due": 16,
+   "p_lr": 0.91,
+   "p_beta": 0.88,
+   "beta_lo": 0.8,
+   "beta_hi": 0.93,
+   "p_surv": 0.9,
+   "rules_pts": 0,
+   "grade": "A",
+   "rules_fired": [],
+   "p_ens": 0.922,
+   "disagreement": 0.03,
+   "low_confidence": false,
+   "p_paid_30d": 0.98,
+   "is_overdue": false
+  },
+  {
+   "invoice_id": "INV-004801",
+   "customer_id": "C001",
+   "customer_name": "Halcyon Logistics",
+   "currency": "USD",
+   "amount_usd": 198400,
+   "issue_date": "2026-10-12",
+   "due_date": "2026-11-26",
+   "age_days": 53,
+   "days_to_due": -8,
+   "p_lr": 0.52,
+   "p_beta": 0.47,
+   "beta_lo": 0.36,
+   "beta_hi": 0.58,
+   "p_surv": 0.49,
+   "rules_pts": 4,
+   "grade": "C",
+   "rules_fired": [
+    "cusum_alarm"
+   ],
+   "p_ens": 0.52,
+   "disagreement": 0.05,
+   "low_confidence": false,
+   "p_paid_30d": 0.62,
+   "is_overdue": true
+  },
+  {
+   "invoice_id": "INV-004755",
+   "customer_id": "C004",
+   "customer_name": "Kestrel Aerospace",
+   "currency": "GBP",
+   "amount_usd": 154200,
+   "issue_date": "2026-09-16",
+   "due_date": "2026-10-31",
+   "age_days": 79,
+   "days_to_due": -34,
+   "p_lr": 0.29,
+   "p_beta": 0.33,
+   "beta_lo": 0.21,
+   "beta_hi": 0.46,
+   "p_surv": 0.25,
+   "rules_pts": 7,
+   "grade": "E",
+   "rules_fired": [
+    "over_60_overdue",
+    "disputed_history"
+   ],
+   "p_ens": 0.292,
+   "disagreement": 0.08,
+   "low_confidence": true,
+   "p_paid_30d": 0.392,
+   "is_overdue": true
+  },
+  {
+   "invoice_id": "INV-004840",
+   "customer_id": "C005",
+   "customer_name": "Orchid Pharma",
+   "currency": "JPY",
+   "amount_usd": 97300,
+   "issue_date": "2026-11-13",
+   "due_date": "2026-12-28",
+   "age_days": 21,
+   "days_to_due": 24,
+   "p_lr": 0.79,
+   "p_beta": 0.74,
+   "beta_lo": 0.61,
+   "beta_hi": 0.85,
+   "p_surv": 0.77,
+   "rules_pts": 1,
+   "grade": "B",
+   "rules_fired": [],
+   "p_ens": 0.8,
+   "disagreement": 0.05,
+   "low_confidence": false,
+   "p_paid_30d": 0.9,
+   "is_overdue": false
+  },
+  {
+   "invoice_id": "INV-004822",
+   "customer_id": "C006",
+   "customer_name": "Summit Builders",
+   "currency": "USD",
+   "amount_usd": 42800,
+   "issue_date": "2026-10-08",
+   "due_date": "2026-11-22",
+   "age_days": 57,
+   "days_to_due": -12,
+   "p_lr": 0.61,
+   "p_beta": 0.58,
+   "beta_lo": 0.44,
+   "beta_hi": 0.71,
+   "p_surv": 0.55,
+   "rules_pts": 3,
+   "grade": "C",
+   "rules_fired": [
+    "late_streak"
+   ],
+   "p_ens": 0.61,
+   "disagreement": 0.06,
+   "low_confidence": false,
+   "p_paid_30d": 0.71,
+   "is_overdue": true
+  },
+  {
+   "invoice_id": "INV-004829",
+   "customer_id": "C006",
+   "customer_name": "Summit Builders",
+   "currency": "USD",
+   "amount_usd": 31500,
+   "issue_date": "2026-10-25",
+   "due_date": "2026-12-09",
+   "age_days": 40,
+   "days_to_due": 5,
+   "p_lr": 0.72,
+   "p_beta": 0.69,
+   "beta_lo": 0.55,
+   "beta_hi": 0.81,
+   "p_surv": 0.7,
+   "rules_pts": 2,
+   "grade": "B",
+   "rules_fired": [],
+   "p_ens": 0.728,
+   "disagreement": 0.03,
+   "low_confidence": false,
+   "p_paid_30d": 0.828,
+   "is_overdue": false
+  }
+ ],
+ "model_metrics": {
+  "lr": {
+   "auc": 0.78,
+   "brier": 0.17
+  },
+  "beta": {
+   "auc": 0.74,
+   "brier": 0.18
+  },
+  "surv": {
+   "auc": 0.76,
+   "brier": 0.18
+  },
+  "rules": {
+   "auc": 0.69,
+   "brier": 0.21
+  },
+  "ens": {
+   "auc": 0.8,
+   "brier": 0.16
+  },
+  "weights": {
+   "lr": 0.3,
+   "beta": 0.25,
+   "surv": 0.3,
+   "rules": 0.15
+  },
+  "n_holdout": 612
+ },
+ "trends": {
+  "customers": [
+   {
+    "customer_id": "C001",
+    "name": "Halcyon Logistics",
+    "status": "alarm",
+    "alarm_idx": 14,
+    "slope": 1.8,
+    "cusum": [
+     0,
+     0,
+     0.4,
+     1.1,
+     1.9,
+     2.4,
+     3.2,
+     3.9,
+     4.6,
+     5.3
+    ],
+    "days_late": [
+     1,
+     0,
+     3,
+     5,
+     7,
+     6,
+     9,
+     11,
+     12,
+     14
+    ],
+    "ontime_roll": [
+     0.9,
+     0.9,
+     0.85,
+     0.8,
+     0.7,
+     0.65,
+     0.6,
+     0.55,
+     0.5,
+     0.45
+    ],
+    "lead_invoices": 4
+   },
+   {
+    "customer_id": "C006",
+    "name": "Summit Builders",
+    "status": "watch",
+    "alarm_idx": null,
+    "slope": 0.6,
+    "cusum": [
+     0,
+     0.2,
+     0.5,
+     0.9,
+     1.3,
+     1.6,
+     2.0,
+     2.2,
+     2.5,
+     2.9
+    ],
+    "days_late": [
+     0,
+     2,
+     1,
+     3,
+     2,
+     4,
+     3,
+     5,
+     4,
+     6
+    ],
+    "ontime_roll": [
+     0.9,
+     0.88,
+     0.85,
+     0.83,
+     0.8,
+     0.78,
+     0.75,
+     0.74,
+     0.72,
+     0.7
+    ],
+    "lead_invoices": null
+   },
+   {
+    "customer_id": "C002",
+    "name": "Brightwater Foods",
+    "status": "ok",
+    "alarm_idx": null,
+    "slope": -0.1,
+    "cusum": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "days_late": [
+     0,
+     1,
+     0,
+     0,
+     2,
+     0,
+     1,
+     0,
+     0,
+     1
+    ],
+    "ontime_roll": [
+     0.95,
+     0.95,
+     0.95,
+     0.95,
+     0.95,
+     0.95,
+     0.95,
+     0.95,
+     0.95,
+     0.95
+    ],
+    "lead_invoices": null
+   }
+  ],
+  "dso": [
+   {
+    "week_start": "2026-10-12",
+    "dso": 49.0,
+    "bpdso": 39.6,
+    "add": 10.2,
+    "z": 2.4
+   },
+   {
+    "week_start": "2026-10-19",
+    "dso": 48.5,
+    "bpdso": 39.4,
+    "add": 9.8,
+    "z": 2.1
+   },
+   {
+    "week_start": "2026-10-26",
+    "dso": 48.0,
+    "bpdso": 39.2,
+    "add": 9.4,
+    "z": 1.8
+   },
+   {
+    "week_start": "2026-11-02",
+    "dso": 47.5,
+    "bpdso": 39.0,
+    "add": 9.0,
+    "z": 1.5
+   },
+   {
+    "week_start": "2026-11-09",
+    "dso": 47.0,
+    "bpdso": 38.8,
+    "add": 8.6,
+    "z": 1.2
+   },
+   {
+    "week_start": "2026-11-16",
+    "dso": 46.5,
+    "bpdso": 38.6,
+    "add": 8.2,
+    "z": 0.9
+   },
+   {
+    "week_start": "2026-11-23",
+    "dso": 46.0,
+    "bpdso": 38.4,
+    "add": 7.8,
+    "z": 0.6
+   },
+   {
+    "week_start": "2026-11-30",
+    "dso": 45.5,
+    "bpdso": 38.2,
+    "add": 7.4,
+    "z": 0.3
+   }
+  ],
+  "zflags": []
+ },
+ "ladder": {
+  "legs": [
+   {
+    "tenor": "13w",
+    "weeks": 13,
+    "amount": 850000,
+    "face": 858068.71,
+    "bdr": 3.72,
+    "cey": 3.81,
+    "price": 99.059667,
+    "maturity": "2027-03-05"
+   },
+   {
+    "tenor": "4w",
+    "weeks": 4,
+    "amount": 1900000,
+    "face": 1905632.2,
+    "bdr": 3.8,
+    "cey": 3.87,
+    "price": 99.704444,
+    "maturity": "2027-01-01"
+   }
+  ],
+  "total": 2750000,
+  "buffer": 8100000,
+  "pickup_usd": 11959,
+  "deposit_rate": 0.005,
+  "p_breach": 0.04
+ },
+ "fx": {
+  "exposure": [
+   {
+    "ccy": "EUR",
+    "ar_usd": 2310000,
+    "ap_usd": 640000,
+    "net_usd": 1670000,
+    "vol_ann": 0.071
+   },
+   {
+    "ccy": "GBP",
+    "ar_usd": 980000,
+    "ap_usd": 210000,
+    "net_usd": 770000,
+    "vol_ann": 0.083
+   },
+   {
+    "ccy": "JPY",
+    "ar_usd": 410000,
+    "ap_usd": 0,
+    "net_usd": 410000,
+    "vol_ann": 0.102
+   }
+  ],
+  "var95": 182000,
+  "var99": 257000,
+  "horizon_days": 10
+ },
+ "collections": [
+  {
+   "invoice_id": "INV-004812",
+   "customer_name": "Halcyon Logistics",
+   "amount_usd": 412000,
+   "p_ens": 0.385,
+   "days_overdue": 21,
+   "carry_cost": 1290,
+   "action": "dunning_email"
+  },
+  {
+   "invoice_id": "INV-004801",
+   "customer_name": "Halcyon Logistics",
+   "amount_usd": 198400,
+   "p_ens": 0.52,
+   "days_overdue": 8,
+   "carry_cost": 621,
+   "action": "dunning_email"
+  },
+  {
+   "invoice_id": "INV-004755",
+   "customer_name": "Kestrel Aerospace",
+   "amount_usd": 154200,
+   "p_ens": 0.292,
+   "days_overdue": 34,
+   "carry_cost": 483,
+   "action": "dunning_email"
+  },
+  {
+   "invoice_id": "INV-004822",
+   "customer_name": "Summit Builders",
+   "amount_usd": 42800,
+   "p_ens": 0.61,
+   "days_overdue": 12,
+   "carry_cost": 134,
+   "action": "dunning_email"
+  }
+ ],
+ "alerts": [
+  {
+   "tier": "FLASH",
+   "code": "BUFFER_P5",
+   "title": "P5 cash path approaches buffer in week 6",
+   "detail": "Week 6 P5 $9.00M vs buffer $8.10M",
+   "evidence": "forecast.weeks[5].p5"
+  },
+  {
+   "tier": "PRIORITY",
+   "code": "CUSUM",
+   "title": "Halcyon Logistics payment drift",
+   "detail": "CUSUM alarm, slope +1.8 days/invoice",
+   "evidence": "trends.customers[0]"
+  },
+  {
+   "tier": "ROUTINE",
+   "code": "IDLE",
+   "title": "Idle cash earning deposit rate",
+   "detail": "$6.10M at 0.50%",
+   "evidence": "kpis.idle_cash"
+  }
+ ],
+ "delta": [
+  {
+   "kind": "customer",
+   "subject": "Halcyon Logistics",
+   "from": "watch",
+   "to": "alarm",
+   "tag": "ESCALATED",
+   "severity": 2
+  },
+  {
+   "kind": "kpi",
+   "subject": "DSO",
+   "from": 45.9,
+   "to": 47.2,
+   "tag": "ESCALATED",
+   "severity": 1
+  }
+ ],
+ "policy": {
+  "max_single_action_usd": 2000000,
+  "auto_execute_below_usd": 200000,
+  "two_approver_above_usd": 250000,
+  "daily_agent_limit_usd": 5000000,
+  "min_buffer_weeks": 2,
+  "allowed_instruments": [
+   "TBILL_4W",
+   "TBILL_8W",
+   "TBILL_13W",
+   "MMF",
+   "DEPOSIT"
+  ],
+  "max_tenor_weeks": 13,
+  "max_low_conf_ar_share": 0.35,
+  "max_data_staleness_bdays": 5,
+  "deposit_rate": 0.005,
+  "auto_collection_max_usd": 50000,
+  "dry_run": true
+ }
+}

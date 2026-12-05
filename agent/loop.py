@@ -1,0 +1,222 @@
+"""Agent loop: run(message, run_id) yields steps (max 6). One loop for every LLM provider; the rule-based
+planner (LLM_PROVIDER=none, or after two LLM failures) drives the same tools and policy engine."""
+from __future__ import annotations
+
+import json
+import re
+import uuid
+
+from agent import audit, llm, tools
+
+MAX_STEPS = 6
+
+SYSTEM = f"""You are Treasury Terminal, a cash and risk agent for a corporate treasury team.
+Work in steps. Each reply is one JSON object: {{"thought": str, "tool": str|null, "args_json": str, "answer": str|null}}.
+To call a tool set "tool" to its name and "args_json" to a JSON object string of its arguments (use "{{}}" for none), answer null.
+To finish set "tool" null and write the final answer for the treasurer in "answer" (cite numbers from tool results; USD).
+Tools:
+{tools.TOOL_DOCS}
+Rules: you cannot execute anything; propose_* tools create proposals that a deterministic policy engine checks.
+If a proposal comes back BLOCKED, read the failed checks and revise (e.g. propose_tbill_ladder() with no amount uses the
+policy-sized ladder) or explain why. Never invent numbers. You have at most {MAX_STEPS} steps, so be brief."""
+
+
+def _m(x) -> str:
+    x = float(x)
+    sign = "-" if x < 0 else ""
+    return f"{sign}${abs(x) / 1e6:,.2f}M" if abs(x) >= 1e5 else f"{sign}${abs(x):,.0f}"
+
+
+def _legs(p: dict) -> str:
+    return " + ".join(f"{l['tenor']} {_m(l['amount'])}" for l in p["params"]["legs"])
+
+
+def _status_line(p: dict) -> str:
+    s = p["status"]
+    if s == "PENDING_APPROVAL":
+        return f"PENDING_APPROVAL ({p['approvals_required']} approver{'s' if p['approvals_required'] > 1 else ''} required)"
+    return s
+
+
+# ------------------------------------------------------------------ rule-based planner
+def rule_plan(message: str):
+    """Generator: yields {thought, tool, args, answer}; receives each tool result via send()."""
+    q = message.lower()
+    customers = tools._find_customer(q)
+    if re.search(r"invest|idle|ladder|t-?bill|park|yield", q):
+        kpis = yield {"thought": "Check the operating balance, buffer and idle cash.", "tool": "get_cash_position", "args": {}}
+        fc = yield {"thought": "Check the 13-week P5 path against the buffer.", "tool": "get_forecast", "args": {}}
+        yield {"thought": "Get live T-bill rates and source freshness.", "tool": "get_market_rates", "args": {}}
+        idle = kpis["idle_cash"]
+        first = yield {"thought": f"Try investing all idle cash ({_m(idle)}) as asked.", "tool": "propose_tbill_ladder",
+                       "args": {"amount": idle}}
+        if first["status"] != "BLOCKED":
+            yield {"thought": "The requested amount passes policy.", "answer":
+                   f"Proposed {_legs(first)} (total {_m(first['params']['total'])}): {_status_line(first)}. "
+                   f"Est. pickup ${first['params']['pickup_usd']:,.0f} over the deposit rate. Proposal {first['proposal_id']}."}
+            return
+        fails = first["failed_checks"]
+        second = yield {"thought": "Blocked by policy: " + "; ".join(c["name"] for c in fails) +
+                        ". Revise to the recommender ladder sized from the P5 path.", "tool": "propose_tbill_ladder", "args": {}}
+        buf = next((c for c in fails if c["name"] == "buffer_p5_path"), None)
+        why = (f"in week {buf['week']} the P5 balance of {_m(buf['p5'])} minus {_m(buf['locked'])} locked in bills "
+               f"leaves {_m(buf['p5'] - buf['locked'])}, below the {_m(buf['buffer'])} buffer"
+               if buf else "; ".join(c["detail"] for c in fails))
+        yield {"thought": "Explain the block and the revised ladder.", "answer":
+               f"Investing all idle cash ({_m(idle)}) in {first['params']['legs'][0]['tenor']} bills is BLOCKED: {why}. "
+               f"Cash-at-risk (P5 of the path minimum) is {_m(fc['cash_at_risk'])}. "
+               f"Revised ladder: {_legs(second)} = {_m(second['params']['total'])}, est. pickup "
+               f"${second['params']['pickup_usd']:,.0f} vs the deposit rate. Status: {_status_line(second)} "
+               f"(proposal {second['proposal_id']})."}
+    elif re.search(r"collect|overdue|dunning|chase|remind", q):
+        col = tools.snapshot().get("collections", [])
+        sc = yield {"thought": "Pull payment scores for open invoices.", "tool": "get_invoice_scores", "args": {}}
+        if not col:
+            yield {"thought": "Nothing overdue.", "answer": f"No overdue invoices in the collections queue ({sc['n']} open scored)."}
+            return
+        cap = tools.policy()["auto_collection_max_usd"]
+        # The queue is ranked by carry cost, so small invoices rarely make it; take small overdue ones from the scores,
+        # keeping the batch total <= cap so it auto-executes (tiered autonomy).
+        small, room = [], cap
+        for r in sorted((r for r in tools.snapshot()["scores"] if r.get("is_overdue")), key=lambda r: -r["amount_usd"]):
+            if r["amount_usd"] <= room and len(small) < 3:
+                small.append(r)
+                room -= r["amount_usd"]
+        large = [c for c in col if c["amount_usd"] > cap][:3]
+        res = []
+        if small:
+            res.append((yield {"thought": f"Invoices <= ${cap:,.0f} can be chased automatically.", "tool": "propose_collection",
+                               "args": {"invoice_ids": [c["invoice_id"] for c in small]}}))
+        if large:
+            res.append((yield {"thought": "Larger overdue invoices need a human to approve the dunning email.",
+                               "tool": "propose_collection", "args": {"invoice_ids": [c["invoice_id"] for c in large]}}))
+        top = col[0]
+        yield {"thought": "Summarise.", "answer":
+               f"{len(col)} invoices in the collections queue ({sum(c['days_overdue'] > 0 for c in col)} overdue); largest carry cost is {top['customer_name']} {top['invoice_id']} "
+               f"(${top['amount_usd']:,.0f}, {top['days_overdue']}d overdue, P(pay) {top['p_ens']:.0%}). " +
+               " ".join(f"Proposal {r['proposal_id']}: {r['rationale']} -> {_status_line(r)}." for r in res)}
+    elif customers:
+        tr = yield {"thought": "Look at this customer's payment drift.", "tool": "get_trends", "args": {"customer": customers[0]}}
+        sc = yield {"thought": "And their open invoice scores.", "tool": "get_invoice_scores", "args": {"customer": customers[0]}}
+        c = (tr["customers"] or [{}])[0]
+        rows = sc["rows"]
+        name = c.get("name") or (rows[0]["customer_name"] if rows else customers[0])
+        parts = [f"{name}: trend status {c.get('status', 'n/a')}"]
+        if c.get("slope") is not None:
+            parts.append(f"days-late slope {c['slope']:+.1f} days/invoice")
+        if c.get("cusum"):
+            parts.append(f"CUSUM at {c['cusum'][-1]:.1f}" + (" (alarm)" if c.get("status") == "alarm" else ""))
+        if c.get("lead_invoices"):
+            parts.append(f"CUSUM flagged {c['lead_invoices']} invoices before the on-time rate fell below 50%")
+        for r in rows[:3]:
+            parts.append(f"{r['invoice_id']} ${r['amount_usd']:,.0f} P(pay) {r['p_ens']:.0%} grade {r['grade']}"
+                         + (f" rules: {', '.join(r['rules_fired'])}" if r["rules_fired"] else ""))
+        yield {"thought": "Explain.", "answer": "; ".join(parts) + "."}
+    elif re.search(r"slip|drift|late|trend", q):
+        tr = yield {"thought": "Scan every customer's payment trend (CUSUM + Theil-Sen).", "tool": "get_trends", "args": {}}
+        bad = [c for c in tr["customers"] if c["status"] in ("alarm", "watch")]
+        yield {"thought": "Summarise.", "answer": ("Slipping: " + "; ".join(
+            f"{c['name']} {c['status'].upper()} (days-late slope {c.get('slope') or 0:+.1f}/invoice)" for c in bad) + "."
+            if bad else "No customer shows a CUSUM alarm or watch flag.")}
+    elif re.search(r"\bfx\b|hedge|currenc|euro|\bvar\b", q):
+        fx = yield {"thought": "Pull FX exposure and VaR.", "tool": "get_fx_risk", "args": {}}
+        exp = "; ".join(f"{e['ccy']} net {_m(e['net_usd'])}" for e in fx["exposure"])
+        yield {"thought": "Summarise.", "answer": f"FX exposure: {exp}. {fx['horizon_days']}-day VaR95 {_m(fx['var95'])}, "
+               f"VaR99 {_m(fx['var99'])}. Hedge proposals are out of scope for the agent today."}
+    elif re.search(r"forecast|runway|buffer|cash ?flow|week", q):
+        fc = yield {"thought": "Pull the 13-week forecast.", "tool": "get_forecast", "args": {}}
+        w = next(x for x in fc["weeks"] if x["week"] == fc["min_week"])
+        yield {"thought": "Summarise.", "answer": f"Opening cash {_m(fc['opening_cash'])}. The P5 path is lowest in week "
+               f"{w['week']} ({w['week_start']}) at {_m(w['p5'])} vs a {_m(fc['buffer'])} buffer; cash-at-risk "
+               f"{_m(fc['cash_at_risk'])}. Week 13 P50 {_m(fc['weeks'][-1]['p50'])}."}
+    else:
+        k = yield {"thought": "Start from the cash position.", "tool": "get_cash_position", "args": {}}
+        yield {"thought": "Summarise.", "answer": f"Operating cash {_m(k['operating_cash'])}, buffer {_m(k['buffer'])}, "
+               f"idle {_m(k['idle_cash'])} at the {tools.policy()['deposit_rate']:.2%} deposit rate (the recommended "
+               f"{_m(k['investable'])} ladder yields {k['blended_yield']:.2f}%). Cash-at-risk {_m(k['cash_at_risk'])}, "
+               f"DSO {k['dso']:.1f}. Ask me to invest idle cash, chase overdue invoices, or explain a customer."}
+
+
+# ------------------------------------------------------------------ loop
+def _compact(result) -> str:
+    s = json.dumps(result, default=str)
+    return s if len(s) <= 4000 else s[:4000] + "...(truncated)"
+
+
+def _tool_step(run_id, i, provider, thought, tool, args, proposal_ids):
+    audit.append("agent", "tool_call", {"run_id": run_id, "tool": tool, "args": args})
+    result = tools.call(tool, args, run_id)
+    audit.append("agent", "tool_result", {"run_id": run_id, "tool": tool, "result": _compact(result)[:1000]})
+    if isinstance(result, dict) and "proposal_id" in result:
+        proposal_ids.append(result["proposal_id"])
+    step = {"run_id": run_id, "step": i, "provider": provider, "thought": thought, "tool": tool, "args": args,
+            "result": result, "answer": None, "final": False}
+    return step, result
+
+
+def _final(run_id, i, provider, thought, answer, proposal_ids):
+    audit.append("agent", "tool_result", {"run_id": run_id, "answer": answer})
+    return {"run_id": run_id, "step": i, "provider": provider, "thought": thought, "tool": None, "args": {},
+            "result": None, "answer": answer, "final": True, "proposal_ids": list(proposal_ids)}
+
+
+def _run_rules(message, run_id, start, proposal_ids):
+    plan = rule_plan(message)
+    s = next(plan)
+    for i in range(start, start + MAX_STEPS):
+        if s.get("answer") is not None:
+            yield _final(run_id, i, "rules", s["thought"], s["answer"], proposal_ids)
+            return
+        step, result = _tool_step(run_id, i, "rules", s["thought"], s["tool"], s["args"], proposal_ids)
+        yield step
+        s = plan.send(result)
+
+
+def run(message: str, run_id: str | None = None):
+    run_id = run_id or uuid.uuid4().hex[:8]
+    prov = llm.provider()
+    audit.append("user", "prompt", {"run_id": run_id, "message": message, "provider": prov})
+    proposal_ids: list[str] = []
+    if prov == "none":
+        yield from _run_rules(message, run_id, 0, proposal_ids)
+        return
+    msgs = [{"role": "user", "content": message}]
+    for i in range(MAX_STEPS):
+        if i == MAX_STEPS - 1:
+            msgs[-1]["content"] += "\nThis is your last step: set tool to null and give the final answer now."
+        out, err = None, None
+        for _ in range(2):
+            try:
+                out = llm.complete_json(SYSTEM, msgs)
+                break
+            except Exception as e:  # transport error or unparseable JSON
+                err = e
+        if out is None:
+            yield {"run_id": run_id, "step": i, "provider": prov, "thought":
+                   f"LLM call failed twice ({type(err).__name__}: {str(err)[:160]}); falling back to the rule-based planner.",
+                   "tool": None, "args": {}, "result": None, "answer": None, "final": False}
+            yield from _run_rules(message, run_id, i + 1, proposal_ids)
+            return
+        msgs.append({"role": "assistant", "content": json.dumps(out)})
+        tool, answer, thought = out.get("tool"), out.get("answer"), out.get("thought", "")
+        if not tool or tool == "null":
+            if answer:
+                yield _final(run_id, i, prov, thought, answer, proposal_ids)
+                return
+            msgs.append({"role": "user", "content": "Give either a tool call or a final answer."})
+            continue
+        try:
+            args = json.loads(out.get("args_json") or "{}")
+            args = args if isinstance(args, dict) else {}
+        except json.JSONDecodeError:
+            args = {}
+        step, result = _tool_step(run_id, i, prov, thought, tool, args, proposal_ids)
+        yield step
+        note = ""
+        if isinstance(result, dict) and result.get("status") == "BLOCKED":
+            note = ("\nPOLICY BLOCKED this proposal. Failed checks: " +
+                    "; ".join(f"{c['name']}: {c['detail']}" for c in result["failed_checks"]) +
+                    "\nRevise the proposal (or call propose_tbill_ladder() with no amount) and explain the block.")
+        msgs.append({"role": "user", "content": f"TOOL_RESULT {tool}: {_compact(result)}{note}"})
+    yield _final(run_id, MAX_STEPS, prov, "Step limit reached.",
+                 "I reached the step limit before finishing; see the trace above for what I found.", proposal_ids)

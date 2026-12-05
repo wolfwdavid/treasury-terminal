@@ -1,0 +1,72 @@
+"""C: per-customer Weibull time-to-pay with right-censoring, shrunk toward a portfolio fit. Exports the TTP for M3."""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+from scipy.optimize import minimize
+
+from engine.contracts import BAD_DEBT_AGE_DAYS, GRACE_DAYS, TTP
+from engine.scoring.features import HALF_LIFE_DAYS
+
+PRIOR_OBS = 5.0  # shrinkage strength toward the portfolio fit, in pseudo-invoices
+
+
+def _nll(theta, t, event, w, prior=None):
+    loglam, logrho = theta
+    lam, rho = np.exp(loglam), np.exp(logrho)
+    z = (t / lam) ** rho
+    ll = np.sum(w * (event * (logrho - loglam + (rho - 1) * np.log(t / lam)) - z))
+    if prior is not None:  # Gaussian prior ~ PRIOR_OBS observations' Fisher information
+        ll -= 0.5 * PRIOR_OBS * ((loglam - prior[0]) ** 2 * np.exp(2 * prior[1]) + (logrho - prior[1]) ** 2)
+    return -ll
+
+
+def _fit(t, event, w, prior=None, x0=None):
+    x0 = np.array([np.log(np.average(t, weights=w)), np.log(5.0)]) if x0 is None else x0
+    return minimize(_nll, x0, args=(t, event, w, prior), method="L-BFGS-B",
+                    bounds=[(np.log(0.05), np.log(20)), (np.log(0.3), np.log(60))]).x
+
+
+class WeibullTTP(TTP):
+    def __init__(self, by_cust: dict[str, tuple[float, float]], portfolio: tuple[float, float]):
+        self.by_cust, self.portfolio = by_cust, portfolio
+
+    def params(self, customer_ids):
+        p = np.array([self.by_cust.get(c, self.portfolio) for c in customer_ids], dtype=float).reshape(-1, 2)
+        return p[:, 0], p[:, 1]
+
+    def sf(self, t, customer_ids):
+        lam, rho = self.params(customer_ids)
+        t = np.atleast_1d(np.asarray(t, dtype=float))
+        return np.exp(-(np.maximum(t, 0)[None, :] / lam[:, None]) ** rho[:, None])
+
+    def cond_paid_by(self, t_end, age, customer_ids):
+        """P(paid by day t_end | unpaid at age), rowwise."""
+        lam, rho = self.params(customer_ids)
+        h = lambda t: (np.maximum(np.asarray(t, float), 0) / lam) ** rho  # cumulative hazard
+        return 1 - np.exp(-(h(t_end) - h(age)))
+
+
+def fit_ttp(invoices: pd.DataFrame, asof) -> WeibullTTP:
+    """Fit on what was known at `asof`: paid-by-asof are events, still-open (<=120d old) are right-censored.
+    Time is measured in units of the customer's terms so the portfolio prior is comparable across Net 30/45/60."""
+    asof = pd.Timestamp(asof)
+    inv = invoices[invoices.issue_date < asof]
+    event = inv.paid_date.notna() & (inv.paid_date <= asof)
+    t = np.where(event, (inv.paid_date - inv.issue_date).dt.days, (asof - inv.issue_date).dt.days).astype(float)
+    keep = event.to_numpy() | (t <= BAD_DEBT_AGE_DAYS)
+    terms = (inv.due_date - inv.issue_date).dt.days.to_numpy(float)[keep]
+    t, ev, cid = np.maximum(t[keep], 0.5) / terms, event.to_numpy()[keep].astype(float), inv.customer_id.to_numpy()[keep]
+    w = 0.5 ** ((asof - inv.issue_date[keep]).dt.days.to_numpy() / HALF_LIFE_DAYS)  # recent behaviour dominates
+    port = _fit(t, ev, w)
+    by = {}
+    for c in np.unique(cid):
+        m = cid == c
+        loglam, logrho = _fit(t[m], ev[m], w[m], prior=port, x0=port)
+        by[c] = (float(np.exp(loglam) * np.median(terms[m])), float(np.exp(logrho)))
+    return WeibullTTP(by, (float(np.exp(port[0]) * np.median(terms)), float(np.exp(port[1]))))
+
+
+def p_ontime(ttp: WeibullTTP, terms_days, age_days, customer_ids) -> np.ndarray:
+    """Survival-conditional P(paid by terms+grace | unpaid at current age)."""
+    return ttp.cond_paid_by(np.asarray(terms_days, float) + GRACE_DAYS, age_days, customer_ids)
