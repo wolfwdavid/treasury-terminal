@@ -7,13 +7,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<script>try{if(localStorage.getItem('ctr_theme')==='light')document.documentElement.dataset.theme='light'}catch(e){}</script>
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="counter.css?v=6">
+<link rel="stylesheet" href="counter.css?v=7">
 </head>
 <body class="counter">
 <header class="c-head">
   <div class="c-row">
     <h1 id="shop-name">—</h1>
+    <button type="button" class="c-theme" id="theme" aria-label="Switch light or dark mode">☀</button>
     <a class="c-back dim" href="index.html">TERMINAL</a>
   </div>
   <div class="c-row">
@@ -93,7 +95,7 @@
   <button data-min="2" class="btn danger c-reset" id="reset">RESET DEMO</button>
   <div data-min="2" class="dim c-foot">Fictional shop, staged clips, simulated money. Coverage: <span id="coverage">—</span></div>
 </main>
-<script src="counter-local.js?v=6"></script>
-<script src="counter.js?v=6"></script>
+<script src="counter-local.js?v=7"></script>
+<script src="counter.js?v=7"></script>
 </body>
 </html>

@@ -251,4 +251,12 @@ $('cash-set').addEventListener('click', () => act('/opening_cash', { amount: 500
 $('reset').addEventListener('click', async () => { if (await act('/reset', {}) != null) { $('answer').innerHTML = ''; setStep(0); } });
 $('more').addEventListener('click', () => setStep(C.step < 2 ? 2 : (C.state?.totals?.unresolved_count ? 0 : 1)));
 if ('speechSynthesis' in window) speechSynthesis.getVoices(); // warm the async voice list
+function paintTheme() { const l = document.documentElement.dataset.theme === 'light'; $('theme').textContent = l ? '☾' : '☀'; document.querySelector('meta[name=theme-color]')?.setAttribute('content', l ? '#f5f5f7' : '#05070b'); }
+$('theme').addEventListener('click', () => {
+  const l = document.documentElement.dataset.theme !== 'light';
+  if (l) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem('ctr_theme', l ? 'light' : 'dark'); } catch { /* ignore */ }
+  paintTheme();
+});
+paintTheme();
 load();

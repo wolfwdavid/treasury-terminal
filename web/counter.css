@@ -106,3 +106,44 @@ body.counter { font:16px/1.45 var(--sans); }
 .c-guide { display:flex; flex-direction:column; gap:10px; }
 .c-guide #guide-msg { font-size:1rem; color:var(--text, inherit); letter-spacing:0; }
 .c-guide #more { align-self:flex-start; }
+
+/* ---- light mode: Apple-style (system font, white cards on #f5f5f7, soft shadows, system colors) ---- */
+html[data-theme=light] body.counter {
+  --bg:#f5f5f7; --panel:#ffffff; --glass:#f2f2f7; --border:rgba(0,0,0,.06); --border-bright:rgba(0,0,0,.12);
+  --text:#1d1d1f; --dim:#6e6e73; --accent:#007aff; --accent2:#007aff; --up:#248a3d; --down:#ff3b30; --warn:#c93400; --purple:#af52de;
+  --sans:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',Arial,sans-serif; --mono:var(--sans);
+  background:#f5f5f7; background-image:none; color:#1d1d1f; -webkit-font-smoothing:antialiased;
+}
+html[data-theme=light] body.counter::after { display:none; }
+html[data-theme=light] .c-head { background:rgba(255,255,255,.72); backdrop-filter:saturate(180%) blur(20px); -webkit-backdrop-filter:saturate(180%) blur(20px); border-bottom:1px solid rgba(0,0,0,.08); }
+html[data-theme=light] .c-head h1 { color:#1d1d1f; font-weight:700; letter-spacing:-.02em; }
+html[data-theme=light] .c-tag { border:0; background:#e8e8ed; color:#6e6e73; letter-spacing:.02em; font-weight:600; border-radius:6px; }
+html[data-theme=light] .c-tag.warn { background:#fff4e5; color:#c93400; }
+html[data-theme=light] .c-card { border:0; border-radius:18px; box-shadow:0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.06); padding:18px; }
+html[data-theme=light] .c-lbl { letter-spacing:.02em; text-transform:none; font-weight:600; color:#6e6e73; font-size:13px; }
+html[data-theme=light] .c-big { color:#1d1d1f; font-weight:700; letter-spacing:-.03em; }
+html[data-theme=light] .btn { border:0; border-radius:12px; background:#f2f2f7; color:#007aff; font-weight:600; letter-spacing:0; font-size:15px; }
+html[data-theme=light] .btn.ok { background:#007aff; color:#fff; }
+html[data-theme=light] .btn.danger { background:#fff0ef; color:#ff3b30; }
+html[data-theme=light] .btn.ghost { background:#f2f2f7; }
+html[data-theme=light] .c-chip { border:0; background:#f2f2f7; color:#1d1d1f; letter-spacing:0; }
+html[data-theme=light] .c-chip.warn { background:#fff4e5; color:#c93400; }
+html[data-theme=light] .c-chat { background:#fff; }
+html[data-theme=light] .c-langs { background:#e8e8ed; border-radius:10px; padding:2px; gap:2px; }
+html[data-theme=light] .c-chat .c-langs button, html[data-theme=light] .c-langs button { border:0; border-radius:8px; color:#1d1d1f; font-weight:600; min-height:36px; font-size:16px; }
+html[data-theme=light] .c-langs button[aria-pressed=true] { background:#fff; color:#1d1d1f; box-shadow:0 1px 3px rgba(0,0,0,.12); }
+html[data-theme=light] .c-chat .c-chips button { border:0; background:#f2f2f7; color:#007aff; }
+html[data-theme=light] .c-chat .c-ask input, html[data-theme=light] .c-ask input, html[data-theme=light] .c-ev input { border:0; background:#f2f2f7; color:#1d1d1f; }
+html[data-theme=light] .c-chat .c-ask .btn { background:#007aff; color:#fff; }
+html[data-theme=light] .b.me { background:#007aff; color:#fff; }
+html[data-theme=light] .b.bot { background:#e9e9eb; color:#1d1d1f; border:0; }
+html[data-theme=light] .c-orb { box-shadow:0 8px 30px rgba(0,122,255,.25); background:radial-gradient(circle at 35% 30%, #ffffff 0%, #b8d8ff 22%, #5e9eff 55%, #7b5cff 100%); }
+html[data-theme=light] .c-orbstate { letter-spacing:.04em; color:#6e6e73; }
+html[data-theme=light] .c-src { border:0; background:#fff4e5; color:#c93400; }
+html[data-theme=light] .c-ans { border-left-color:#007aff; background:none; }
+html[data-theme=light] .c-tabs { background:#e8e8ed; border-radius:10px; padding:2px; gap:2px; }
+html[data-theme=light] .c-tabs button { border:0; border-radius:8px; color:#1d1d1f; letter-spacing:0; font-weight:600; }
+html[data-theme=light] .c-tabs button[aria-selected=true] { background:#fff; color:#1d1d1f; box-shadow:0 1px 3px rgba(0,0,0,.12); }
+html[data-theme=light] .c-ev { border-top-color:rgba(0,0,0,.08); }
+.c-theme { font:16px var(--sans); background:none; border:1px solid var(--border-bright); border-radius:999px; width:36px; height:36px; cursor:pointer; color:var(--text); }
+html[data-theme=light] .c-theme { border:0; background:#e8e8ed; }
