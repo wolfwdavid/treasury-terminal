@@ -94,8 +94,8 @@ function renderLang() {
   $('chips').innerHTML = CHIPS[C.lang].map(q => `<button type="button">${esc(q)}</button>`).join('');
   $('ask-q').placeholder = PH[C.lang];
   $('ask-q').lang = BCP47[C.lang];
-  $('mic').textContent = C.listening ? '● REC' : 'MIC';
   $('mic').setAttribute('aria-pressed', String(C.listening));
+  orb(C.listening ? 'listening' : null);
 }
 
 function pickVoice(lang) {
@@ -111,6 +111,7 @@ function speak(text) {
   const u = new SpeechSynthesisUtterance(text), { voice, note } = pickVoice(C.lang);
   u.lang = BCP47[C.lang]; if (voice) u.voice = voice;
   $('voice-note').textContent = note;
+  u.onstart = () => orb('speaking'); u.onend = u.onerror = () => orb(null);
   speechSynthesis.speak(u);
 }
 function toggleMic() {
@@ -127,22 +128,35 @@ function toggleMic() {
   rec.start();
 }
 
+// voice orb states: listening | thinking | speaking | idle
+const ORB_TXT = { listening: 'LISTENING…', thinking: 'THINKING…', speaking: 'SPEAKING' };
+function orb(state) {
+  $('mic').classList.remove('listening', 'thinking', 'speaking');
+  if (state) $('mic').classList.add(state);
+  $('orb-state').textContent = ORB_TXT[state] ?? 'TAP TO SPEAK';
+}
 async function ask(question) {
   if (!question.trim()) return;
-  const box = $('answer');
+  const thread = $('answer');
+  thread.insertAdjacentHTML('beforeend', `<div class="b me" lang="${BCP47[C.lang]}">${esc(question)}</div>`);
+  thread.insertAdjacentHTML('beforeend', '<div class="b bot"><span class="dots"><i></i><i></i><i></i></span></div>');
+  const box = thread.lastElementChild; $('ask-q').value = '';
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   if (C.offline) { box.innerHTML = '<div class="c-miss">API offline: answers are computed on the server, so none is shown here.</div>'; return; }
-  box.innerHTML = '<div class="c-ans dim">Working…</div>';
+  orb('thinking');
   try {
     const r = await call('/ask', { question, lang: C.lang });
     const ids = r.supporting_event_ids ?? [], miss = r.missing ?? [];
     const figs = Object.entries(r.figures ?? {}).filter(([, v]) => typeof v !== 'object' || v === null);
+    orb(null);
     box.innerHTML = `<div class="c-ans"><div class="a" lang="${BCP47[C.lang]}">${esc(r.answer)}</div>
       ${r.answer_en && C.lang !== 'en' ? `<div class="en">EN: ${esc(r.answer_en)}</div>` : ''}
       ${miss.length ? `<div class="c-miss">MISSING: ${miss.map(m => esc(m.replace(/_/g, ' '))).join(', ')}. Not treated as zero.</div>` : ''}
       ${figs.length ? `<div class="dim">${figs.map(([k, v]) => `${esc(k.replace(/_/g, ' '))}: <b>${typeof v === 'number' ? (/count/.test(k) ? v : usd(v)) : esc(v ?? 'unknown')}</b>`).join(' · ')}</div>` : ''}
       ${ids.length ? `<div class="c-chips">${ids.map(i => `<button type="button" class="c-chip" data-ev="${esc(i)}">${esc(i)}</button>`).join('')}</div>` : ''}</div>`;
     speak(r.answer);
-  } catch (e) { box.innerHTML = `<div class="c-miss">${esc(e.message)}</div>`; }
+    box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } catch (e) { orb(null); box.innerHTML = `<div class="c-miss">${esc(e.message)}</div>`; }
 }
 function highlight(id) {
   document.querySelectorAll('.c-ev.hl').forEach(n => n.classList.remove('hl'));

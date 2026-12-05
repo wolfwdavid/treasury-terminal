@@ -41,19 +41,21 @@
     </div>
   </section>
 
-  <section class="c-card" aria-label="Ask">
-    <div class="c-lbl">ASK</div>
+  <section class="c-card c-chat" aria-label="Ask">
+    <div id="answer" class="c-thread" aria-live="polite"></div>
+    <div class="c-orbwrap">
+      <button type="button" id="mic" class="c-orb" aria-pressed="false" aria-label="Tap to speak"><span></span></button>
+      <div id="orb-state" class="c-orbstate">TAP TO SPEAK</div>
+    </div>
     <div class="c-langs" role="group" aria-label="Answer language">
       <button data-lang="yue">粵</button><button data-lang="cmn">普</button><button data-lang="en">EN</button>
     </div>
+    <div class="c-chips" id="chips"></div>
     <form id="ask-form" class="c-ask">
       <input id="ask-q" autocomplete="off" aria-label="Question">
-      <button type="button" id="mic" class="btn" aria-pressed="false">MIC</button>
-      <button class="btn ok">ASK</button>
+      <button class="btn ok" aria-label="Send">➤</button>
     </form>
-    <div class="c-chips" id="chips"></div>
     <div id="voice-note" class="dim"></div>
-    <div id="answer" aria-live="polite"></div>
   </section>
 
   <nav class="c-tabs" role="tablist" aria-label="Shop records">
