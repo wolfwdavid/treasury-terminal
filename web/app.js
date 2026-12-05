@@ -285,8 +285,49 @@ function onStep(msg) {
   if (res?.proposal_id) addStep(res.status === 'BLOCKED' ? 'err' : 'result', 'PROPOSAL', `<b>${esc(res.proposal_id)} ${esc(res.status)}</b> ${usd(res.params?.total)}` +
     (res.failed_checks ?? []).map(c => `<br>✗ ${esc(c.name)}: ${esc(c.detail)}`).join(''));
   else if (res != null) addStep('result', 'TOOL RESULT', esc((typeof res === 'string' ? res : JSON.stringify(res)).slice(0, 160) + '…'));
-  if (st?.answer) { addStep('answer', 'ANSWER', esc(st.answer)); S.answered = true; }
+  if (st?.answer) { addStep('answer', 'ANSWER', esc(st.answer)); S.answered = true; speak(st.answer); }
 }
+
+/* ---------------- voice: browser speech recognition + synthesis (EN / Mandarin), no server or key ---------------- */
+const VOICE = { lang: 'en', tts: true, rec: null, listening: false };
+try { VOICE.lang = localStorage.getItem('tt_lang') === 'zh' ? 'zh' : 'en'; VOICE.tts = localStorage.getItem('tt_tts') !== '0'; } catch { /* storage blocked */ }
+const BCP47 = { en: 'en-US', zh: 'zh-CN' };
+function speak(text) {
+  if (!VOICE.tts || !('speechSynthesis' in window) || !text) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(String(text).replace(/\[template answer[^\]]*\]/, ''));
+  u.lang = BCP47[VOICE.lang];
+  const v = speechSynthesis.getVoices().find(v => v.lang?.toLowerCase().startsWith(VOICE.lang === 'zh' ? 'zh' : 'en'));
+  if (v) u.voice = v;
+  u.rate = VOICE.lang === 'zh' ? 1 : 1.05;
+  speechSynthesis.speak(u);
+}
+function renderVoice() {
+  $('lang-btn').textContent = VOICE.lang === 'zh' ? '中文' : 'EN';
+  $('tts-btn').textContent = VOICE.tts ? '🔊' : '🔇';
+  $('tts-btn').setAttribute('aria-pressed', String(VOICE.tts));
+  $('mic-btn').textContent = VOICE.listening ? '● REC' : 'MIC';
+  $('mic-btn').setAttribute('aria-pressed', String(VOICE.listening));
+  $('agent-input').placeholder = VOICE.lang === 'zh' ? '问财资助手…（例如：我们周四付多少钱？）' : 'Ask the treasury agent…';
+}
+function toggleMic() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { addStep('err', 'VOICE', 'Speech recognition needs Chrome or Edge.'); return; }
+  if (VOICE.listening) { VOICE.rec?.stop(); return; }
+  const rec = new SR();
+  Object.assign(rec, { lang: BCP47[VOICE.lang], interimResults: true, maxAlternatives: 1, continuous: false });
+  rec.onresult = e => {
+    const r = e.results[e.results.length - 1];
+    $('agent-input').value = r[0].transcript;
+    if (r.isFinal) { const q = r[0].transcript; $('agent-input').value = ''; askAgent(q); }
+  };
+  rec.onerror = e => addStep('err', 'VOICE', esc(e.error === 'not-allowed' ? 'Microphone permission denied.' : e.error));
+  rec.onend = () => { VOICE.listening = false; renderVoice(); };
+  VOICE.rec = rec; VOICE.listening = true; renderVoice();
+  speechSynthesis?.cancel?.();
+  rec.start();
+}
+function saveVoice() { try { localStorage.setItem('tt_lang', VOICE.lang); localStorage.setItem('tt_tts', VOICE.tts ? '1' : '0'); } catch { /* ignore */ } }
 async function askAgent(message) {
   if (!message.trim()) return;
   $('trace').innerHTML = '';
@@ -294,9 +335,9 @@ async function askAgent(message) {
   const clientRun = `ui-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   Object.assign(S, { runId: null, clientRun, runPending: true, answered: false });
   try {
-    const r = await post('/api/agent', { message, run_id: clientRun });
+    const r = await post('/api/agent', { message, run_id: clientRun, lang: VOICE.lang });
     S.runId = r?.run_id ?? S.runId;
-    if (!S.answered && r?.answer) addStep('answer', 'ANSWER', esc(r.answer));
+    if (!S.answered && r?.answer) { addStep('answer', 'ANSWER', esc(r.answer)); speak(r.answer); }
     for (const p of r?.proposals ?? []) upsertProposal(p);
     if (r?.proposal_ids?.length) loadProposals();
   } catch (e) { addStep('err', 'ERROR', esc(e.message)); }
@@ -407,6 +448,10 @@ $('score-table').addEventListener('click', e => {
 $('drawer-close').onclick = () => { $('drawer').hidden = true; };
 $('drawer').addEventListener('click', e => { if (e.target.id === 'drawer') $('drawer').hidden = true; });
 addEventListener('keydown', e => { if (e.key === 'Escape') $('drawer').hidden = true; });
+$('lang-btn').addEventListener('click', () => { VOICE.lang = VOICE.lang === 'en' ? 'zh' : 'en'; saveVoice(); renderVoice(); });
+$('tts-btn').addEventListener('click', () => { VOICE.tts = !VOICE.tts; if (!VOICE.tts) speechSynthesis?.cancel?.(); saveVoice(); renderVoice(); });
+$('mic-btn').addEventListener('click', toggleMic);
+renderVoice();
 $('agent-form').addEventListener('submit', e => { e.preventDefault(); const i = $('agent-input'); askAgent(i.value); i.value = ''; });
 $('chips').innerHTML = ["Invest all our idle cash", "What are we paying Thursday?", "Should we take early-pay discounts?", "Which customers are slipping?", "Chase overdue invoices", "What's our FX risk?", "How good is our data?"]
   .map(q => `<button type="button">${esc(q)}</button>`).join('');

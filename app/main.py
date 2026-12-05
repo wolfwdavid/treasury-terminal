@@ -115,7 +115,8 @@ async def agent(body: dict = Body(...)):
     if not message:
         raise HTTPException(400, "message is required")
     run_id = body.get("run_id") or uuid.uuid4().hex[:8]
-    gen = loop.run(message, run_id)
+    lang = "zh" if body.get("lang") == "zh" else "en"
+    gen = loop.run(message, run_id, lang)
     steps, final = [], None
     while (step := await run_in_threadpool(next, gen, None)) is not None:
         steps.append(step)

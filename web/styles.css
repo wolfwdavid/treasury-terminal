@@ -190,3 +190,8 @@ pre.email { white-space:pre-wrap; background:rgba(0,0,0,.3); padding:6px; margin
 .run.next { border-color:var(--accent); }
 .run b { display:block; font:700 15px var(--sans); }
 .reason { display:inline-block; border:1px solid var(--down); color:var(--down); font-size:9px; letter-spacing:.08em; padding:1px 5px; margin:1px 2px 1px 0; }
+
+/* voice controls: keep the agent form usable at phone width */
+.agent-form { flex-wrap: wrap; }
+.agent-form input { flex: 1 1 160px; min-width: 0; }
+#mic-btn[aria-pressed="true"] { color: var(--down); border-color: var(--down); }

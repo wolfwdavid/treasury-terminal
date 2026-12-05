@@ -19,6 +19,26 @@ INTENTS = {"invest": r"invest|idle|ladder|t-?bill|park|yield", "collect": r"coll
            "sales": r"\bsales\b|\bpos\b|\bstores?\b|retail",
            "quality": r"data quality|quality of (?:our |the )?data|how good is (?:our |the )?data|can we trust|\bdq\b|data issues?"}
 
+# Mandarin voice/text -> the planner's English intent phrase (the planner and policy stay one code path)
+ZH_INTENTS = [(r"数据质量|数据.*(可信|靠谱|好不好)|质量", "how good is our data"),
+              (r"闲置|投资|国库券|短期国债|理财|收益", "invest all our idle cash"),
+              (r"折扣|提前付款", "should we take early-pay discounts"),
+              (r"周四|星期四|付款|供应商|应付", "what are we paying thursday"),
+              (r"催收|逾期|催款|追讨", "chase overdue invoices"),
+              (r"客户.*(晚|迟|拖)|拖欠|付款变慢|趋势", "which customers are slipping"),
+              (r"外汇|汇率|对冲", "what's our fx risk"),
+              (r"销售|门店|零售", "sales forecast"),
+              (r"预测|现金流|缓冲", "cash forecast")]
+ZH_STYLE = ("Write the answer in Simplified Chinese (普通话). Keep every $ figure, percentage, date, proposal id and status "
+            "exactly as written in the draft (e.g. \"$5.00M\", \"PENDING_APPROVAL\"); do not convert currency or units.")
+
+
+def to_planner_text(message: str, lang: str) -> str:
+    if lang != "zh":
+        return message
+    return next((en for pat, en in ZH_INTENTS if re.search(pat, message)), message)
+
+
 SYSTEM = f"""You are Treasury Terminal, a cash and risk agent for the treasury team of Prime Cut Provisions, a meat retailer.
 Work in steps. Each reply is one JSON object: {{"thought": str, "tool": str|null, "args_json": str, "answer": str|null}}.
 To call a tool set "tool" to its name and "args_json" to a JSON object string of its arguments (use "{{}}" for none), answer null.
@@ -255,16 +275,17 @@ def ungrounded_figures(text: str, sources: str) -> list[str]:
     return [s for s, v, tol in _usd_figures(text) if not any(abs(v - k) <= tol for k in known)]
 
 
-def _explain(message: str, steps: list[dict], template: str) -> tuple[str, str, str]:
+def _explain(message: str, steps: list[dict], template: str, lang: str = "en") -> tuple[str, str, str]:
     """One LLM call -> (thought, answer, provider). Falls back to the template if the call fails or invents figures."""
     prov = llm.provider()
+    system = EXPLAIN_SYSTEM + ("\n" + ZH_STYLE if lang == "zh" else "")
     # Raw tool JSON costs ~25s of local prefill; the template already carries the figures, so send policy outcomes only.
     facts = "\n".join(
         f"{s['tool']} -> {r['proposal_id']} {r['status']}: " + ("; ".join(f"FAILED {c['name']} ({c['detail']})"
                                                                 for c in r.get("failed_checks", [])) or "all checks pass")
         for s in steps if isinstance(r := s["result"], dict) and "proposal_id" in r) or "(read-only tools, no proposals)"
     try:
-        out = llm.complete_json(EXPLAIN_SYSTEM, [{"role": "user", "content":
+        out = llm.complete_json(system, [{"role": "user", "content":
                                 f"Question: {message}\nTools called: {', '.join(s['tool'] for s in steps)}\n"
                                 f"Policy results:\n{facts}\nVerified draft answer:\n{template}"}],
                                 EXPLAIN_SCHEMA)
@@ -305,7 +326,7 @@ def _final(run_id, i, provider, thought, answer, proposal_ids):
             "result": None, "answer": answer, "final": True, "proposal_ids": list(proposal_ids)}
 
 
-def _run_rules(message, run_id, start, proposal_ids, explain=False):
+def _run_rules(message, run_id, start, proposal_ids, explain=False, lang="en", original=None):
     plan = rule_plan(message)
     s = next(plan)
     done = []
@@ -316,7 +337,7 @@ def _run_rules(message, run_id, start, proposal_ids, explain=False):
                 yield {"run_id": run_id, "step": i, "provider": llm.provider(), "thought":
                        f"Planner done; {llm.model()} is writing the explanation from these results.",
                        "tool": None, "args": {}, "result": None, "answer": None, "final": False}
-                thought, answer, prov = _explain(message, done, answer)
+                thought, answer, prov = _explain(original or message, done, answer, lang)
                 i += 1
             yield _final(run_id, i, prov, thought, answer, proposal_ids)
             return
@@ -326,18 +347,21 @@ def _run_rules(message, run_id, start, proposal_ids, explain=False):
         s = plan.send(result)
 
 
-def run(message: str, run_id: str | None = None):
+def run(message: str, run_id: str | None = None, lang: str = "en"):
     run_id = run_id or uuid.uuid4().hex[:8]
     prov = llm.provider()
-    audit.append("user", "prompt", {"run_id": run_id, "message": message, "provider": prov})
+    audit.append("user", "prompt", {"run_id": run_id, "message": message, "provider": prov, "lang": lang})
     proposal_ids: list[str] = []
+    original, message = message, to_planner_text(message, lang)
     if prov == "none":
         yield from _run_rules(message, run_id, 0, proposal_ids)
         return
     hybrid = llm.mode() == "hybrid"
     if hybrid and planner_handles(message):
-        yield from _run_rules(message, run_id, 0, proposal_ids, explain=True)
+        yield from _run_rules(message, run_id, 0, proposal_ids, explain=True, lang=lang, original=original)
         return
+    if lang == "zh":
+        message = original + "\n(" + ZH_STYLE + ")"
     max_steps = HYBRID_FALLBACK_STEPS if hybrid else MAX_STEPS
     msgs = [{"role": "user", "content": message}]
     for i in range(max_steps):
