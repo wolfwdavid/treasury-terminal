@@ -44,7 +44,10 @@ function renderTop() {
     const cls = src.stale ? 'stale' : src.ok ? 'ok' : 'cache';
     const tag = src.stale ? 'STALE' : src.ok ? 'LIVE' : 'CACHE';
     return `<span class="pill ${cls}" title="${esc(src.label)} · data ${esc(src.data_date)}">${esc(src.key)} ${tag}</span>`;
-  }).join('') + (S.live ? '' : '<span class="pill cache">FIXTURE</span>');
+  }).join('') + (S.live ? '' : '<span class="pill cache">FIXTURE</span>')
+    + (S.atlas ? '<span class="pill ok" title="MongoDB Atlas: snapshots, invoices, audit chain">ATLAS</span>' : '');
+  // static hosting (GitHub Pages): no server, so say so instead of LIVE
+  if (!S.live) document.querySelector('.live').innerHTML = '<i class="dot" style="background:var(--warn)"></i>STATIC DEMO <span class="dim">SNAPSHOT</span> <b id="asof">' + esc(s.asof ?? '—') + '</b>';
 }
 function tickClock() {
   $('clock').textContent = new Date().toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour12: false });
@@ -57,6 +60,7 @@ async function loadHealth() {
     const name = String(h?.model ?? p).split(':')[0].replace(/([a-z])(\d)/i, '$1 $2').toUpperCase();
     $('llm').textContent = p === 'none' ? 'RULES' : [name, p === 'ollama' ? 'LOCAL' : 'CLOUD', h?.mode].filter(Boolean).join(' · ').toUpperCase();
     if (h?.killed) setKilled(true);
+    if (h?.atlas && !S.atlas) { S.atlas = true; renderTop(); }
   } catch { $('llm').textContent = 'offline'; }
 }
 

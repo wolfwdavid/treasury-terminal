@@ -75,7 +75,11 @@ async def upload(request: Request, name: str | None = None):
         ext = await run_in_threadpool(extract_invoice, body, name)
     except RuntimeError as e:
         raise HTTPException(503, str(e))
-    return {"extraction": ext, **match_preview(ext)}
+    res = {"extraction": ext, **match_preview(ext)}
+    from engine.store import atlas
+    doc = {k: v for k, v in ext.items() if k != "raw"}
+    await run_in_threadpool(atlas.upsert_vendor_invoice, {**doc, "source": "PAPER", "match": res.get("match")})
+    return res
 
 
 @router.get("/samples")

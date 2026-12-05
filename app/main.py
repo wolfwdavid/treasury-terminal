@@ -15,6 +15,7 @@ from sse_starlette.sse import EventSourceResponse
 from agent import audit, llm, loop, proposals, tools
 from agent.audit import ROOT
 from app import intake_routes
+from engine.store import atlas
 
 _subscribers: set[asyncio.Queue] = set()
 _LOOP: dict = {}
@@ -45,7 +46,29 @@ def health():
     prov = llm.provider()
     return {"ok": True, "provider": prov, "model": llm.model(), "mode": llm.mode(),
             "ollama_reachable": llm.ollama_reachable() if prov == "ollama" else None,
-            "snapshot": tools._CTX.get("snapshot_source"), "killed": proposals.STATE["killed"]}
+            "snapshot": tools._CTX.get("snapshot_source"), "killed": proposals.STATE["killed"],
+            "atlas": atlas.db() is not None}
+
+
+@app.get("/api/atlas/status")
+def atlas_status():
+    return atlas.status()
+
+
+@app.get("/api/atlas/aging")
+def atlas_aging():
+    return {"buckets": atlas.ar_aging()}
+
+
+@app.get("/api/atlas/payment-runs")
+def atlas_runs():
+    return {"runs": atlas.payment_run_totals()}
+
+
+@app.get("/api/atlas/verify")
+def atlas_verify():
+    rows = audit.read()
+    return atlas.verify_audit_chain(rows[0]["hash"]) if rows else {"ok": True, "n": 0}
 
 
 @app.get("/api/snapshot")

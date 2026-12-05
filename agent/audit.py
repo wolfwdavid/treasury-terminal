@@ -47,7 +47,9 @@ def append(actor: str, type_: str, payload) -> dict:
         entry["hash"] = _hash(entry)
         with path().open("a", encoding="utf-8") as f:
             f.write(_canon(entry) + "\n")
-        return entry
+    from engine.store import atlas  # chain id = hash of the chain's first entry (a reset starts a new chain)
+    atlas.mirror_audit(entry, chain=rows[0]["hash"] if rows else entry["hash"])
+    return entry
 
 
 def archive() -> str | None:

@@ -176,6 +176,9 @@ def run_all(asof: str = ASOF, write: bool = True, market=None, verbose: bool = F
         tmp = out / "snapshot.json.tmp"
         tmp.write_text(json.dumps(snap), encoding="utf-8")
         tmp.replace(out / "snapshot.json")
+        from engine.store import atlas
+        if atlas.sync_snapshot(snap):
+            lap("atlas")
     if verbose:
         keys = list(t)
         print("timing: " + ", ".join(f"{k} {t[k] - t[p]:.1f}s" for p, k in zip(keys, keys[1:]))
