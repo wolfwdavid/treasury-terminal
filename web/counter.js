@@ -16,6 +16,8 @@ const C = { state: null, offline: false, lang: 'yue', rec: null, listening: fals
 try { C.lang = BCP47[localStorage.getItem('ctr_lang')] ? localStorage.getItem('ctr_lang') : 'yue'; } catch { /* storage blocked */ }
 
 async function call(path, body) {
+  // static hosting (GitHub Pages): the same engine runs in the browser (counter-local.js)
+  if (C.offline && window.CounterLocal) return window.CounterLocal.handle(path, body);
   const r = await fetch(API + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 160)}`);
   return r.json();
@@ -24,13 +26,13 @@ async function load() {
   try { C.state = await call('/state'); C.offline = false; }
   catch {
     C.offline = true;
-    try { C.state = C.state ?? await (await fetch('fixtures/counter_state.json')).json(); } catch { C.state = null; }
+    try { C.state = window.CounterLocal ? await window.CounterLocal.handle('/state') : C.state ?? await (await fetch('fixtures/counter_state.json')).json(); } catch { C.state = null; }
   }
   render();
 }
 // Every mutation re-reads /state so totals always come from the server.
 async function act(path, body, errEl) {
-  if (C.offline) { if (errEl) errEl.textContent = 'API offline: fixture view is read-only.'; return null; }
+  if (C.offline && !window.CounterLocal) { if (errEl) errEl.textContent = 'API offline: fixture view is read-only.'; return null; }
   try { const r = await call(path, body); await load(); return r; }
   catch (e) { if (errEl) errEl.textContent = e.message; else alert(e.message); return null; }
 }
@@ -142,7 +144,7 @@ async function ask(question) {
   thread.insertAdjacentHTML('beforeend', '<div class="b bot"><span class="dots"><i></i><i></i><i></i></span></div>');
   const box = thread.lastElementChild; $('ask-q').value = '';
   box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  if (C.offline) { box.innerHTML = '<div class="c-miss">API offline: answers are computed on the server, so none is shown here.</div>'; return; }
+  if (C.offline && !window.CounterLocal) { box.innerHTML = '<div class="c-miss">API offline: answers are computed on the server, so none is shown here.</div>'; return; }
   orb('thinking');
   try {
     const r = await call('/ask', { question, lang: C.lang });
