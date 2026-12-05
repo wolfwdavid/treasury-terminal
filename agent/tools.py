@@ -96,6 +96,32 @@ def get_fx_risk() -> dict:
     return snapshot()["fx"]
 
 
+def get_payables() -> dict:
+    """Next Tue/Thu payment runs, invoices on HOLD (three-way-match exceptions) and the early-pay discount call."""
+    p = snapshot().get("payables") or {}
+    inv = p.get("invoices", [])
+    held = [{"invoice_no": i["invoice_no"], "vendor": i["vendor"], "source": i["source"], "amount_usd": i["amount_usd"],
+             "codes": [e["code"] for e in i["exceptions"]], "detail": "; ".join(e["detail"] for e in i["exceptions"])}
+            for i in inv if i["hold"]]
+    elig = [i for i in inv if i["discount"]["eligible"]]
+    take = [i for i in elig if i["discount"]["take"]]
+    missed = [i for i in inv if i["discount"]["pct"] and not i["discount"]["eligible"]]
+    return {"runs": p.get("runs", []), "held": held, "totals": p.get("totals", {}), "discounts": {
+        "eligible": len(elig), "take": len(take), "missed_window": len(missed),
+        "pct": max((i["discount"]["pct"] for i in elig), default=None),
+        "annualized_pct": max((i["discount"]["annualized_pct"] for i in elig), default=None),
+        "hurdle_pct": p.get("hurdle_pct"), "tbill_13w_cey": p.get("tbill_13w_cey"),
+        "savings_usd": round(sum(i["discount"]["saving_usd"] for i in take), 2),
+        "vendors": sorted({i["vendor"] for i in elig})}}
+
+
+def get_sales_forecast() -> dict:
+    """Retail POS: 13-week cash-receipt bands, backtest MAPE vs seasonal-naive, model components, slipping stores."""
+    s = snapshot().get("sales") or {}
+    return {k: s.get(k) for k in ("weekly", "mape", "baseline_mape", "components", "store_trends")} | {
+        "pos_7d_sales": snapshot()["kpis"].get("pos_7d_sales")}
+
+
 # ------------------------------------------------------------------ propose tools
 def _split_longest_first(amount: float, tenors: list[str], cap: float) -> list[dict]:
     """Amount override: everything goes to the longest allowed tenor, in legs of at most the per-leg cap."""
@@ -146,6 +172,25 @@ def propose_collection(invoice_ids: list[str], run_id: str = "") -> dict:
     return _summary(p)
 
 
+def propose_payment_run(run_date: str | None = None, run_id: str = "") -> dict:
+    """Release one Tue/Thu vendor payment run: every scheduled invoice on that date except those on HOLD."""
+    s, pol = snapshot(), policy()
+    pay = s.get("payables") or {}
+    run_date = run_date or (pay.get("runs") or [{}])[0].get("date")
+    rows = [i for i in pay.get("invoices", []) if i["pay_date"] == run_date]
+    paid = [i for i in rows if not i["hold"]]
+    cash = lambda i: i["payable_usd"] - (i["discount"]["saving_usd"] if i["discount"]["take"] else 0)  # noqa: E731
+    total = round(sum(cash(i) for i in paid), 2)
+    saving = round(sum(i["discount"]["saving_usd"] for i in paid if i["discount"]["take"]), 2)
+    # invoice_no + source: a re-keyed PAPER duplicate shares the ERP original's number
+    params = {"run_date": run_date, "invoices": [[i["invoice_no"], i["source"]] for i in paid], "total": total,
+              "discounts_usd": saving, "held_excluded": [[i["invoice_no"], i["source"]] for i in rows if i["hold"]]}
+    p = proposals.create("payment_run", params, f"vendor payment run {run_date}: {len(paid)} invoice(s), ${total:,.0f}"
+                         f" net of ${saving:,.0f} early-pay discounts; {len(params['held_excluded'])} held invoice(s) excluded",
+                         ["payables.runs", "payables.invoices", "forecast.weeks[].p5"], s, pol, run_id)
+    return _summary(p)
+
+
 def _summary(p: dict) -> dict:
     return {"proposal_id": p["id"], "status": p["status"], "approvals_required": p["approvals_required"],
             "params": p["params"], "rationale": p["rationale"],
@@ -154,8 +199,9 @@ def _summary(p: dict) -> dict:
 
 
 TOOLS = {f.__name__: f for f in (get_cash_position, get_forecast, get_market_rates, get_invoice_scores, get_trends,
-                                  get_variance, get_fx_risk, propose_tbill_ladder, propose_collection)}
-PROPOSE = {"propose_tbill_ladder", "propose_collection"}
+                                  get_variance, get_fx_risk, get_payables, get_sales_forecast, propose_tbill_ladder,
+                                  propose_collection, propose_payment_run)}
+PROPOSE = {"propose_tbill_ladder", "propose_collection", "propose_payment_run"}
 
 TOOL_DOCS = """get_cash_position() -> KPIs: operating_cash, buffer, idle_cash, investable, blended_yield, cash_at_risk, dso
 get_forecast(weeks?) -> 13-week P5/P50/P95 cash path, buffer, cash_at_risk
@@ -164,8 +210,11 @@ get_invoice_scores(customer?, min_amount?, low_confidence_only?) -> open invoice
 get_trends(customer?) -> per-customer CUSUM/slope payment drift, latest DSO
 get_variance() -> forecast vs actual waterfall, WAPE, bias
 get_fx_risk() -> FX exposure by currency, VaR95/99
+get_payables() -> next Tue/Thu vendor payment runs, invoices on HOLD (3-way-match exceptions), early-pay discount vs T-bill
+get_sales_forecast() -> retail POS 13-week cash receipts, backtest MAPE, day-of-week/holiday effects, slipping stores
 propose_tbill_ladder(amount?, tenors?) -> T-bill ladder proposal checked by policy. Omit amount to use the recommender ladder.
-propose_collection(invoice_ids) -> dunning-email proposal checked by policy"""
+propose_collection(invoice_ids) -> dunning-email proposal checked by policy
+propose_payment_run(run_date?) -> release a Tue/Thu vendor payment run (HOLD invoices excluded), checked by policy"""
 
 
 def call(name: str, args: dict, run_id: str = "") -> dict:

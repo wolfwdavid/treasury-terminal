@@ -1,13 +1,17 @@
+import json
 import time
 from datetime import date, timedelta
+from pathlib import Path
 
 import httpx
+import numpy as np
 import pandas as pd
 import pytest
 
 from engine.contracts import ASOF
 from engine.data import market
-from engine.data.generator import CCY_SHARE, generate, month_index
+from engine.ap.calendar import is_run_day
+from engine.data.generator import CCY_SHARE, PO_PRICES, generate, month_index, paper_invoices, vendor_payment
 
 
 @pytest.fixture(scope="module")
@@ -17,7 +21,8 @@ def ledger():
 
 def _hash(ledger):
     return tuple(int(pd.util.hash_pandas_object(ledger[k].astype(str)).sum())
-                 for k in ("customers", "invoices", "payables", "cash_history")) + (ledger["opening_cash"],)
+                 for k in ("customers", "invoices", "payables", "cash_history", "pos_sales", "vendors", "vendor_invoices")
+                 ) + (ledger["opening_cash"],)
 
 
 def test_size_and_currency_mix(ledger):
@@ -38,7 +43,7 @@ def test_deterministic_and_fast(ledger):
 
 def test_halcyon_drift(ledger):
     inv, cust = ledger["invoices"], ledger["customers"]
-    cid = cust.loc[cust.name == "Halcyon Retail", "customer_id"].item()
+    cid = cust.loc[cust.name == "Halcyon Hospitality Group", "customer_id"].item()
     h = inv[(inv.customer_id == cid) & inv.paid_date.notna()]
     late = (h.paid_date - h.due_date).dt.days
     m = month_index(h.issue_date)
@@ -49,9 +54,9 @@ def test_other_stories(ledger):
     inv, cust = ledger["invoices"], ledger["customers"].set_index("name")
     paid = inv[inv.paid_date.notna()].assign(late=lambda d: (d.paid_date - d.due_date).dt.days,
                                              m=lambda d: month_index(d.issue_date))
-    nw = paid[paid.customer_id == cust.loc["Northwind Logistics", "customer_id"]]
+    nw = paid[paid.customer_id == cust.loc["Northwind Catering", "customer_id"]]
     assert nw[nw.m >= 19].late.mean() < nw[nw.m <= 12].late.mean() - 3
-    kaito = cust.loc["Kaito Trading KK"]
+    kaito = cust.loc["Kaito Foods KK"]
     assert kaito.currency == "JPY" and kaito.sigma_late >= 2.9 * cust.sigma_late.median()
     counts = inv.customer_id.value_counts()
     thin = cust[cust.story == "thin_history"].customer_id
@@ -68,17 +73,81 @@ def test_open_invoices_and_asof(ledger):
 
 
 def test_cash_story(ledger):
-    """idle cash ~ $7-9M; history ends at opening_cash and never goes negative; big outflows in weeks 5-8."""
+    """idle cash ~ $7-9M once vendor AP is projected at its recent Tue/Thu run rate; history ends at opening_cash and
+    never goes negative; big outflows in weeks 5-8."""
     pay, asof = ledger["payables"], pd.Timestamp(ASOF)
     week = ((pay.due_date - (asof + pd.Timedelta(days=3))).dt.days // 7 + 1).clip(lower=1)
     fwd = pay[(pay.due_date > asof) & (week <= 13)]
-    buffer = 2 * fwd.amount_usd.sum() / 13
+    vp = vendor_payment(ledger["vendor_invoices"], ledger["vendors"])
+    vendor_weekly = vp.pay_usd[(vp.pay_date <= asof) & (vp.pay_date > asof - pd.Timedelta(weeks=8))].sum() / 8
+    buffer = 2 * (fwd.amount_usd.sum() / 13 + vendor_weekly)
     assert 7e6 <= ledger["opening_cash"] - buffer <= 9e6
     hist = ledger["cash_history"]
     assert hist.balance_usd.iloc[-1] == pytest.approx(ledger["opening_cash"])
     assert hist.balance_usd.min() > 0
     lumps = fwd[(fwd.amount_usd >= 1.5e6) & week[fwd.index].between(5, 8)]
     assert set(lumps.category) >= {"tax", "debt"}
+    assert "ap" not in set(pay.category)                       # vendor AP lives in vendor_invoices
+    # open invoices already cover the next 3 weeks of payment runs at roughly the run rate
+    nxt = vp.pay_usd[(ledger["vendor_invoices"].status == "open") & (vp.pay_date <= asof + pd.Timedelta(weeks=3))].sum()
+    assert 0.7 <= nxt / (3 * vendor_weekly) <= 1.3
+
+
+def test_pos_sales(ledger):
+    pos, asof = ledger["pos_sales"], pd.Timestamp(ASOF)
+    assert pos.store_id.nunique() == 6 and pos.date.max() == asof and pos.date.min() <= asof - pd.DateOffset(months=24)
+    open_days = pos[pos.sales_usd > 0]
+    assert open_days.groupby("store_id").sales_usd.mean().between(25_000, 45_000).all()
+    dow = open_days.groupby(open_days.date.dt.weekday).sales_usd.mean()
+    assert dow[5] > dow[4] > dow[0] and dow[0] == dow.min()      # Sat > Fri > Mon (lowest)
+    day = pos.groupby("date").sales_usd.sum()
+    assert day[pd.Timestamp("2025-11-26")] > 1.4 * day[pd.Timestamp("2025-11-19")]   # day before Thanksgiving
+    assert day[pd.Timestamp("2025-12-25")] == 0                                      # closed
+    lag = np.busday_count(pos.date.values.astype("datetime64[D]"), pos.settle_date.values.astype("datetime64[D]"))
+    assert set(np.unique(lag)) <= {1, 2} and np.is_busday(pos.settle_date.values.astype("datetime64[D]")).all()
+    assert pos.card_share.between(0.75, 0.95).all()
+
+
+def test_vendor_invoices(ledger):
+    vi, v, asof = ledger["vendor_invoices"], ledger["vendors"], pd.Timestamp(ASOF)
+    assert set(v.terms_days) == {30, 45} and (v.discount_pct > 0).any() and set(v.category) >= {"beef", "pork", "poultry", "lamb"}
+    weekly = vi.groupby("vendor_id").size() / ((asof - vi.invoice_date.min()).days / 7)
+    assert weekly.between(3, 6).all()
+    assert (vi.invoice_date <= asof).all() and (vi.received_date <= asof).all() and (vi.received_date >= vi.invoice_date).all()
+    totals = vi.lines.map(lambda ls: round(sum(ln["qty_lb"] * ln["unit_price"] for ln in ls), 2))
+    assert (totals == vi.amount_usd).all()
+    paid = vi[vi.status == "paid"]
+    assert paid.paid_date.map(is_run_day).all()                                  # Tue/Thu runs, no bank holidays
+    assert (paid.paid_date <= paid.due_date).all() and (paid.paid_date <= asof).all() and vi.paid_date.notna().eq(vi.status == "paid").all()
+    disc = paid.vendor_id.map(v.set_index("vendor_id").discount_pct) > 0
+    assert (paid[disc].paid_date <= paid[disc].invoice_date + pd.Timedelta(days=10)).all()   # 2/10 discounts taken
+    assert set(vi.source) == {"ERP", "PAPER"}
+
+
+def test_planted_ap_exceptions(ledger):
+    vi = ledger["vendor_invoices"]
+    paid, op = vi[vi.status == "paid"], vi[vi.status == "open"]
+    clean = lambda d: (d.received_qty_lb == d.po_qty_lb) & d.warehouse_signed & d.driver_signed & d.lines.map(
+        lambda ls: all(ln["unit_price"] == PO_PRICES[ln["sku"]] for ln in ls))
+    assert clean(paid).all() and not paid.duplicated(["vendor_id", "invoice_no"]).any()
+    bad = op[~clean(op)]
+    assert len(bad) == 3
+    short = bad[bad.received_qty_lb < bad.po_qty_lb].iloc[0]
+    assert (short.po_qty_lb, short.received_qty_lb) == (500, 460) and short.lines[0]["qty_lb"] == 500
+    priced = bad[bad.lines.map(lambda ls: any(ln["unit_price"] != PO_PRICES[ln["sku"]] for ln in ls))].iloc[0]
+    ln = priced.lines[0]
+    assert ln["unit_price"] == pytest.approx(PO_PRICES[ln["sku"]] * 1.06, abs=0.01)
+    assert (~bad.warehouse_signed).sum() == 1
+    dup = op[op.duplicated(["vendor_id", "invoice_no"], keep=False)]
+    assert len(dup) == 2 and set(dup.source) == {"ERP", "PAPER"} and dup.amount_usd.nunique() == 1
+
+
+def test_paper_invoice_samples(ledger):
+    path = Path(__file__).resolve().parents[1] / "data" / "samples" / "paper_invoices.json"
+    assert json.loads(path.read_text(encoding="utf-8"))["invoices"] == json.loads(json.dumps(paper_invoices(ledger)))
+    s = paper_invoices(ledger)
+    assert [x["source"] for x in s] == ["PAPER"] * 3 and all(x["status"] == "open" for x in s)
+    assert [(x["po_qty_lb"] - x["received_qty_lb"], x["warehouse_signed"]) for x in s] == [(0, True), (40, True), (0, False)]
 
 
 # ---------------------------------------------------------------- market

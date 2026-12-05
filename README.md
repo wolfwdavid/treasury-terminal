@@ -1,6 +1,12 @@
 # Treasury Terminal
 
-An agent that forecasts every dollar of the next 13 weeks. It scores each open invoice with four independent models and catches customers whose payments start to slip before the averages show it. It then proposes moving idle cash into T-bills at live Treasury rates. Nothing moves until deterministic policy checks pass and a human approves, and every step is written to a hash-chained audit log. The LLM proposes; plain code decides.
+Treasury for **Prime Cut Provisions**, a regional meat retailer (6 butcher shops plus a wholesale arm selling to restaurants, hotels and caterers). The app is an agent that forecasts every dollar of the next 13 weeks:
+
+- **Cash in:** retail POS sales from the stores, forecast daily with day-of-week, holiday and seasonal effects, with card sales landing T+1/T+2. Plus wholesale receivables, where each open invoice is scored by four independent models and customers whose payments start to slip are caught before the averages show it.
+- **Cash out:** meat vendor invoices, mostly Net 45, some Net 30 and 2/10 Net 45. They arrive from the ERP or on paper, and vendors are paid **only on Tuesday and Thursday payment runs**, never after the due date and never on a bank holiday. Payroll, rent, utilities, tax and debt are also included.
+- **Paper invoices:** **Gemma 4 vision reads photos of paper invoices locally**, so vendor data never leaves the building. A **three-way match** (invoice vs PO vs signed warehouse/driver receipt, plus a duplicate check) puts short shipments, price overcharges, unsigned receipts and double-keyed invoices **on hold** before they reach a payment run.
+- **Early-pay discounts:** the agent compares the annualized return of each discount with the live 13-week T-bill. Taking 2/10 Net 45 earns about 21% annualized against roughly 4%, so it takes them.
+- **Idle cash:** the agent proposes moving it into T-bills at live Treasury rates, with guardrails. Nothing moves until deterministic policy checks pass and a human approves, and every step is written to a hash-chained audit log. The LLM proposes; plain code decides.
 
 ## Setup (3 commands)
 
@@ -31,15 +37,18 @@ Run the tests with `uv run pytest -q`.
 
 ```
 engine/                      precompute (pure Python, numpy/pandas/scipy/sklearn)
-  data/generator.py          synthetic AR/AP ledger with planted scenarios (seed 42)
+  data/generator.py          synthetic ledger (seed 42): POS sales, wholesale AR, meat vendor invoices, payables
+  ap/                        Tue/Thu payment calendar (Fed holidays), three-way match + duplicates, AP schedule,
+                             early-pay discount vs hurdle, run-rate projection of purchases not yet invoiced
+  intake/                    paper invoice -> Gemma 4 vision extraction (local Ollama) + validation; sample renderer
   data/market.py             live NY Fed / Treasury / FRED / Frankfurter; cached fallback + staleness by data date
   scoring/                   4 invoice scorers + ensemble, per-customer Weibull time-to-pay model
-  forecast/                  13-week cash forecast (deterministic + 5,000-path Monte Carlo), T-bill ladder,
+  forecast/                  13-week cash forecast (deterministic + 5,000-path Monte Carlo), POS sales model, T-bill ladder,
                              variance backtest, FX exposure/VaR, collections priority
   trends/                    CUSUM drift, Theil-Sen slopes, DSO/BPDSO/ADD z-scores, tiered alerts, since-last-run delta
   pipeline.py                run_all(): everything above -> out/snapshot.json (+ prior snapshot as of ASOF-7d)
 agent/                       LLM loop (tool calls over the snapshot), policy engine, proposals, audit chain
-app/main.py                  FastAPI: REST + SSE stream, serves web/
+app/main.py                  FastAPI: REST + SSE stream, serves web/; app/intake_routes.py: POST /api/intake/upload
 web/                         single-page terminal UI (plain HTML/CSS/JS, ECharts from CDN, no build step)
 ```
 
@@ -48,10 +57,11 @@ The snapshot is the only thing the UI and the agent read. The agent has read too
 ## Data disclosure
 
 - **Live market data:** NY Fed (SOFR, EFFR, OBFR), US Treasury daily bill rates, FRED (T-bill and Fed funds history), and ECB reference rates via Frankfurter (FX spot and 1-year history). If a fetch fails, the app uses the last cached or saved snapshot. A source counts as stale based on how old its data date is, not on whether the fetch failed.
-- **Synthetic ledger:** 40 customers, about 3,500 invoices over 24 months, plus AP, payroll, tax and debt schedules. It contains planted scenarios:
-  - Halcyon Retail drifts from paying early to paying late.
-  - Northwind Logistics improves.
-  - Kaito Trading is a JPY customer with high variance.
+- **Synthetic ledger:** "Prime Cut Provisions" is an invented company. The ledger covers 24 months: 6 stores with about 4,400 store-days of POS sales, 40 wholesale accounts with about 3,500 invoices, 10 meat vendors with about 5,000 invoices (about 15% on paper), plus payroll, rent, utilities, tax and debt schedules. It contains planted scenarios:
+  - Halcyon Hospitality Group drifts from paying early to paying late.
+  - Northwind Catering improves.
+  - Kaito Foods KK is a JPY customer with high variance.
+  - Four open vendor invoices fail the three-way match and go on hold: a short shipment (460 lb received vs 500 billed), a 6% price overcharge, a $157k receipt with no warehouse signature, and an invoice keyed twice (ERP plus a paper copy).
   - Two customers have a thin history.
   - Large January tax, loan and bonus outflows set up a buffer squeeze.
 
@@ -63,7 +73,9 @@ The snapshot is the only thing the UI and the agent read. The agent has read too
 |---|---|
 | Invoice scoring | Logistic regression (odds-ratio explanations), Beta-Binomial with recency weighting (90% credible interval), points-based rules scorecard (Platt-scaled, A-E grade), per-customer Weibull survival (penalised MLE, shrunk to the portfolio) |
 | Ensemble | Logit blend weighted by 1/Brier on a time-split holdout; model disagreement flags low-confidence invoices for a human |
-| Cash forecast | 13-week receipts from survival-conditional pay times plus a billing run-rate. Monte Carlo has 5,000 paths with a common late-payment shock calibrated from history, gamma-distributed billing noise and correlated FX GBM. Outputs P5/P50/P95 and cash-at-risk |
+| Retail sales | Least squares on log daily sales: day-of-week, holiday and pre-holiday flags, annual Fourier terms and trend. Bands come from a 7-day block bootstrap of residuals. Sales convert to cash using the card share and settlement lag measured from the data. Backtest MAPE is shown next to a seasonal-naive baseline. Per-store YoY z-score plus CUSUM flags slipping stores |
+| Vendor AP | Open invoices are paid on the latest Tue/Thu bank day on or before the due date (the discount deadline when the discount beats max(deposit, 13w T-bill)). Held invoices are excluded from cash out. Purchases not yet invoiced are projected at each vendor's 8-week run rate and paid on the same rule |
+| Cash forecast | 13-week receipts: wholesale AR from survival-conditional pay times plus a billing run-rate, and retail POS receipt paths. Monte Carlo has 5,000 paths with a common late-payment shock calibrated from history, gamma-distributed billing noise and correlated FX GBM. Outputs P5/P50/P95 and cash-at-risk |
 | Investing | T-bill ladder sized from the per-week P5 path minus the buffer, longest tenor first; act/360 rates converted to a 365 basis for pickup |
 | Trends | Per-customer CUSUM on market-adjusted days late (h = 5σ), Theil-Sen slopes, rolling on-time rate, DSO/BPDSO/ADD z-scores |
 | Risk | Net FX exposure (open AR vs AP due within 60 days; a 13-week view is also reported) with parametric 10-day VaR (95/99) from 1-year covariance; variance backtest (forecast made as of ASOF−28d vs actuals, WAPE, bias, waterfall) |
@@ -73,6 +85,7 @@ The snapshot is the only thing the UI and the agent read. The agent has read too
 ## Guardrails
 
 - A deterministic policy engine (`agent/policy.py`) checks every proposal: allowlisted instruments, max tenor, per-action cap, **buffer on the P5 path**, daily agent limit, data freshness and the low-confidence AR share.
+- Vendor payment runs: the run date must be a Tuesday or Thursday bank day, and an invoice on hold can never be included. The run's week must keep P5 at or above the buffer. A run never auto-executes, and one above $250k needs two approvers.
 - Tiered autonomy:
   - Hard-check failure: BLOCKED.
   - Soft-check failure: RECOMMEND_ONLY.
@@ -86,7 +99,7 @@ The snapshot is the only thing the UI and the agent read. The agent has read too
 
 ## Sponsor tech
 
-- **Gemma 4 by Google DeepMind**, running locally through Ollama, is the default agent model. Ledger data never leaves the machine.
+- **Gemma 4 by Google DeepMind**, running locally through Ollama, is the default agent model and also reads paper invoice photos (`gemma4:e4b` vision). Ledger and vendor data never leave the machine.
 - **Gemini API** is supported as a hosted provider (`LLM_PROVIDER=gemini`).
 
 ## UI credit

@@ -82,6 +82,8 @@ function renderKpis() {
     ['Blended Yield', ok(k.blended_yield) ? `${num(k.blended_yield)}%` : '—', 'ladder CEY'],
     ['Cash-at-Risk', usd(k.cash_at_risk), 'P5 min balance'],
     ['DSO / ADD', `${num(k.dso, 1)} / ${num(k.add, 1)}`, `best-possible ${num(k.bpdso, 1)}`],
+    ['Next Payment Run', usd(k.next_payment_run_usd), k.next_payment_run_date ?? '—'],
+    ['AP On Hold', usd(k.ap_held_usd), `POS 7d ${usd(k.pos_7d_sales)}`],
   ];
   $('kpis').innerHTML = cells.map(([l, v, s]) => `<div class="kpi"><div class="lbl">${l}</div><div class="v">${esc(v)}</div><div class="s">${esc(s)}</div></div>`).join('');
 }
@@ -126,7 +128,7 @@ function renderRates() {
 
 /* ---------------- center tabs ---------------- */
 function renderTab() {
-  ({ forecast: renderForecast, scores: renderScores, variance: renderVariance, fx: renderFx, audit: renderAudit })[S.tab]?.();
+  ({ forecast: renderForecast, payables: renderPayables, intake: renderIntake, scores: renderScores, variance: renderVariance, fx: renderFx, audit: renderAudit })[S.tab]?.();
 }
 
 function renderForecast() {
@@ -188,6 +190,34 @@ function openDrawer(customerId, invoiceId) {
     <div class="rules">${(inv?.rules_fired ?? []).map(r => `<span>${esc(r)}</span>`).join('') || '<em class="dim">no rules fired</em>'}</div>`;
   $('drawer').hidden = false;
   if (cust) Charts.cusum('ch-cusum', cust); else $('ch-cusum').textContent = 'No trend history for this customer';
+}
+
+const REASON = { NO_WAREHOUSE_SIGNATURE: 'NO WAREHOUSE SIGNATURE', NO_DRIVER_SIGNATURE: 'NO DRIVER SIGNATURE', DUPLICATE: 'DUPLICATE', SHORT_SHIP: 'SHORT SHIP', PRICE_VARIANCE: 'PRICE VARIANCE' };
+function renderPayables() {
+  const p = S.snap.payables ?? {}, t = p.totals ?? {}, inv = p.invoices ?? [];
+  $('ap-head').innerHTML = [['Open AP', usd(t.open_usd)], ['On hold', usd(t.held_usd)], ['Next run', usd(t.next_run_usd)],
+    ['Discounts taken', usd(t.discount_savings_usd)], ['Hurdle', ok(p.hurdle_pct) ? `${num(p.hurdle_pct)}%` : '—']]
+    .map(([a, b]) => `<div class="stat"><span class="lbl">${a}</span><b>${esc(b)}</b></div>`).join('');
+  $('ap-runs').innerHTML = (p.runs ?? []).map((r, i) => `<div class="run ${i ? '' : 'next'}"><span class="lbl">${esc(r.weekday)} ${esc(r.date)}</span>
+    <b>${usd(r.total_usd)}</b><div class="dim">${esc(r.n_invoices)} invoices${r.discounts_usd ? ` · −${usd(r.discounts_usd)} disc.` : ''}</div>
+    ${r.held_usd ? `<div class="down">${usd(r.held_usd)} held</div>` : ''}</div>`).join('') || '<div class="empty">No payables in snapshot.</div>';
+  $('ap-held').innerHTML = '<thead><tr><th>Invoice</th><th>Vendor</th><th>Source</th><th class="n">Amount</th><th>Reason</th><th>Detail</th></tr></thead><tbody>' +
+    inv.filter(i => i.hold).map(i => `<tr><td>${esc(i.invoice_no)}</td><td>${esc(i.vendor)}</td><td>${esc(i.source)}</td><td class="n">${usd(i.amount_usd)}</td>
+      <td>${(i.exceptions ?? []).map(e => `<span class="reason">${esc(REASON[e.code] ?? e.code)}</span>`).join('')}</td>
+      <td class="dim">${(i.exceptions ?? []).map(e => esc(e.detail)).join('; ')}</td></tr>`).join('') + '</tbody>';
+  const disc = inv.filter(i => i.discount?.pct);
+  const take = disc.filter(i => i.discount.take), apr = Math.max(...disc.map(i => i.discount.annualized_pct ?? 0), 0);
+  $('ap-disc').innerHTML = [['Annualized return', disc.length ? `${num(apr)}%` : '—'], ['13w T-bill CEY', ok(p.tbill_13w_cey) ? `${num(p.tbill_13w_cey)}%` : '—'],
+    ['Taking', `${take.length} / ${disc.length}`], ['Saved', usd(take.reduce((a, i) => a + i.discount.saving_usd, 0))]]
+    .map(([a, b]) => `<div class="stat"><span class="lbl">${a}</span><b>${esc(b)}</b></div>`).join('');
+  $('ap-disc-table').innerHTML = '<thead><tr><th>Invoice</th><th>Vendor</th><th class="n">Amount</th><th>Pay by</th><th class="n">Annualized</th><th class="n">Saving</th><th>Decision</th></tr></thead><tbody>' +
+    disc.map(i => { const d = i.discount; return `<tr><td>${esc(i.invoice_no)}</td><td>${esc(i.vendor)}</td><td class="n">${usd(i.amount_usd)}</td><td>${esc(d.deadline)}</td>
+      <td class="n">${ok(d.annualized_pct) ? `${num(d.annualized_pct)}%` : '—'}</td><td class="n">${usd(d.saving_usd)}</td>
+      <td class="${d.take ? 'up' : 'dim'}">${d.take ? 'TAKE' : !d.eligible ? 'WINDOW CLOSED' : i.hold ? 'ON HOLD' : 'PASS'}</td></tr>`; }).join('') + '</tbody>';
+}
+function renderIntake() {
+  const el = $('intake-mount');
+  if (!el.dataset.mounted && window.IntakePanel) { window.IntakePanel.mount(el); el.dataset.mounted = '1'; }
 }
 
 function renderVariance() {
@@ -366,7 +396,7 @@ $('drawer-close').onclick = () => { $('drawer').hidden = true; };
 $('drawer').addEventListener('click', e => { if (e.target.id === 'drawer') $('drawer').hidden = true; });
 addEventListener('keydown', e => { if (e.key === 'Escape') $('drawer').hidden = true; });
 $('agent-form').addEventListener('submit', e => { e.preventDefault(); const i = $('agent-input'); askAgent(i.value); i.value = ''; });
-$('chips').innerHTML = ["Invest all our idle cash", "Which customers are slipping?", "Chase overdue invoices", "What's our FX risk?"]
+$('chips').innerHTML = ["Invest all our idle cash", "What are we paying Thursday?", "Should we take early-pay discounts?", "Which customers are slipping?", "Chase overdue invoices", "What's our FX risk?"]
   .map(q => `<button type="button">${esc(q)}</button>`).join('');
 $('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) askAgent(b.textContent); });
 $('proposals').addEventListener('click', e => { const b = e.target.closest('button[data-act]'); if (b) actOnProposal(b.closest('.card'), b.dataset.act); });
@@ -390,4 +420,5 @@ $('reset').onclick = async () => {
 };
 try { setLite(localStorage.getItem('tt-lite') === '1'); } catch { /* storage blocked */ }
 tickClock(); setInterval(tickClock, 1000);
+document.querySelector(`.tabs button[data-tab="${new URLSearchParams(location.search).get('tab')}"]`)?.click(); // deep link ?tab=payables
 boot();

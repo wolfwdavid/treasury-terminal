@@ -178,3 +178,19 @@ def test_doubtful_hazard_spreads_recovery(world):
     old = scores.days_to_due < -30
     fc2 = forecast_13w(ledger, scores.assign(doubtful=False, p_paid_30d=0.05), ttp, market, n_paths=2000)
     assert old.any() and fc2["weeks"][0]["receipts"] < fc["weeks"][0]["receipts"] and fc2["mc_p50_gap"] < 0.03
+
+
+def test_vendor_ap_and_pos_in_forecast(world):
+    """Disbursements = payables + vendor Tue/Thu runs (held excluded); receipts = wholesale AR + retail POS."""
+    ledger, market, *_ , fc = world
+    sched = fc["ap_schedule"]
+    assert sched.hold.sum() == 4 and (sched.loc[sched.hold, "cash_usd"] == 0).all()
+    assert all(pd.Timestamp(d).weekday() in (1, 3) for d in sched.pay_date)
+    for w in fc["weeks"]:
+        assert w["disbursements"] == pytest.approx(w["disb_vendor"] + w["disb_other"])
+        assert w["receipts"] == pytest.approx(w["receipts_ar"] + w["receipts_pos"])
+        assert w["disb_vendor"] >= w["disb_vendor_open"] >= 0 and w["receipts_pos"] > 0
+    open_total = sum(w["disb_vendor_open"] for w in fc["weeks"])
+    assert open_total == pytest.approx(sched.cash_usd.sum(), rel=1e-9)          # whole open book lands in 13 weeks
+    assert sum(w["held_usd"] for w in fc["weeks"]) == pytest.approx(sched.loc[sched.hold, "amount_usd"].sum())
+    assert fc["pos"]["paths_weekly"].shape == (5000, 13)

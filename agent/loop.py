@@ -14,9 +14,11 @@ MAX_STEPS = 6
 HYBRID_FALLBACK_STEPS = 3
 INTENTS = {"invest": r"invest|idle|ladder|t-?bill|park|yield", "collect": r"collect|overdue|dunning|chase|remind",
            "slip": r"slip|drift|late|trend", "fx": r"\bfx\b|hedge|currenc|euro|\bvar\b",
-           "forecast": r"forecast|runway|buffer|cash ?flow|week"}
+           "forecast": r"forecast|runway|buffer|cash ?flow|week",
+           "pay": r"vendor|supplier|payment run|pay run|payables|early.?pay|discount|what are we paying|paying (?:on |this |next )?(?:tue|thu)",
+           "sales": r"\bsales\b|\bpos\b|\bstores?\b|retail"}
 
-SYSTEM = f"""You are Treasury Terminal, a cash and risk agent for a corporate treasury team.
+SYSTEM = f"""You are Treasury Terminal, a cash and risk agent for the treasury team of Prime Cut Provisions, a meat retailer.
 Work in steps. Each reply is one JSON object: {{"thought": str, "tool": str|null, "args_json": str, "answer": str|null}}.
 To call a tool set "tool" to its name and "args_json" to a JSON object string of its arguments (use "{{}}" for none), answer null.
 To finish set "tool" null and write the final answer for the treasurer in "answer" (cite numbers from tool results; USD).
@@ -104,6 +106,10 @@ def rule_plan(message: str):
                 + (", doubtful: escalate to credit hold" if top.get("action") == "escalate_credit_hold" else "")
                 if top["days_overdue"] > 0 else f"P(pay) {top['p_ens']:.0%}") + "). " +
                " ".join(f"Proposal {r['proposal_id']}: {r['rationale']} -> {_status_line(r)}." for r in res)}
+    elif re.search(INTENTS["pay"], q):
+        yield from _plan_payables(q)
+    elif re.search(INTENTS["sales"], q):
+        yield from _plan_sales()
     elif customers:
         tr = yield {"thought": "Look at this customer's payment drift.", "tool": "get_trends", "args": {"customer": customers[0]}}
         sc = yield {"thought": "And their open invoice scores.", "tool": "get_invoice_scores", "args": {"customer": customers[0]}}
@@ -143,7 +149,51 @@ def rule_plan(message: str):
         yield {"thought": "Summarise.", "answer": f"Operating cash {_m(k['operating_cash'])}, buffer {_m(k['buffer'])}, "
                f"idle {_m(k['idle_cash'])} at the {tools.policy()['deposit_rate']:.2%} deposit rate (the recommended "
                f"{_m(k['investable'])} ladder yields {k['blended_yield']:.2f}%). Cash-at-risk {_m(k['cash_at_risk'])}, "
-               f"DSO {k['dso']:.1f}. Ask me to invest idle cash, chase overdue invoices, or explain a customer."}
+               f"DSO {k['dso']:.1f}. Ask me to invest idle cash, chase overdue invoices, plan a vendor payment run, or explain a customer."}
+
+
+def _plan_payables(q: str):
+    ap = yield {"thought": "Pull the Tue/Thu payment-run calendar, held invoices and early-pay discounts.",
+                "tool": "get_payables", "args": {}}
+    runs, d = ap["runs"], ap["discounts"]
+    day = next((r for r in runs if r["weekday"].lower() in q), None) if re.search(r"tue|thu", q) else None
+    run = day or (runs[0] if runs else None)
+    held = "; ".join(f"{h['invoice_no']} {h['vendor']} {_m(h['amount_usd'])} ({', '.join(h['codes'])})" for h in ap["held"])
+    disc = (f"Early-pay discounts: {d['eligible']} invoice(s) from {', '.join(d['vendors'])} qualify; taking the {d['pct']:g}% "
+            f"early-pay discount earns {d['annualized_pct']:.2f}% annualized vs the 13-week bill at {d['tbill_13w_cey']:.2f}% CEY "
+            f"(hurdle {d['hurdle_pct']:.2f}%), so take them: {_m(d['savings_usd'])} saved."
+            if d["eligible"] else "No early-pay discount windows are open.")
+    if d["missed_window"]:
+        disc += f" {d['missed_window']} discount window(s) already closed."
+    only_disc = "discount" in q and not re.search(r"run|paying|tue|thu|vendor", q)
+    prop = None
+    if run and not only_disc:
+        prop = yield {"thought": f"Propose releasing the {run['weekday']} {run['date']} run; policy excludes held invoices.",
+                      "tool": "propose_payment_run", "args": {"run_date": run["date"]}}
+    head = (f"{run['weekday']} {run['date']} payment run: {run['n_invoices']} invoice(s), {_m(run['total_usd'])} "
+            f"after {_m(run['discounts_usd'])} in early-pay discounts. " if run else "No payment run scheduled. ")
+    yield {"thought": "Summarise the run, the holds and the discount call.", "answer":
+           ("" if only_disc else head) + (f"On HOLD (3-way match, not paid until cleared): {held}. " if held else "")
+           + disc + (f" Proposal {prop['proposal_id']}: {_status_line(prop)}." if prop else "")}
+
+
+def _plan_sales():
+    sf = yield {"thought": "Pull the retail POS forecast and store trends.", "tool": "get_sales_forecast", "args": {}}
+    wk = sf["weekly"] or []
+    nxt = wk[0] if wk else None
+    slip = [t for t in sf["store_trends"] or [] if t["slipping"]]
+    dow = sf["components"]["dow_factors"]
+    peak = max(dow, key=dow.get)
+    yield {"thought": "Summarise.", "answer":
+           f"Retail sales last 7 days {_m(sf['pos_7d_sales'])}. " +
+           (f"Next week's POS cash receipts (week of {nxt['week_start']}) P50 {_m(nxt['receipts_p50'])} "
+            f"(P5 {_m(nxt['receipts_p5'])}, P95 {_m(nxt['receipts_p95'])}); 13-week total P50 "
+            f"{_m(sum(w['receipts_p50'] for w in wk))}. " if nxt else "") +
+           f"Backtest MAPE {sf['mape']:.1%} vs {sf['baseline_mape']:.1%} seasonal-naive. Busiest day {peak} "
+           f"({dow[peak]:.2f}x average); trend {sf['components']['trend_pct_yoy']:+.1%} YoY. " +
+           ("Slipping stores: " + ", ".join(f"{t['store_name']} ({t['yoy_pct']:+.1%} YoY)" if t["yoy_pct"] is not None
+                                            else t["store_name"] for t in slip) + "."
+            if slip else "No store is slipping vs last year.")}
 
 
 def planner_handles(message: str) -> bool:

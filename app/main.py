@@ -14,6 +14,7 @@ from sse_starlette.sse import EventSourceResponse
 
 from agent import audit, llm, loop, proposals, tools
 from agent.audit import ROOT
+from app import intake_routes
 
 _subscribers: set[asyncio.Queue] = set()
 _LOOP: dict = {}
@@ -29,6 +30,7 @@ async def lifespan(_app):
 
 
 app = FastAPI(title="Treasury Terminal", lifespan=lifespan)
+app.include_router(intake_routes.router)
 
 
 def publish(event: str, data) -> None:

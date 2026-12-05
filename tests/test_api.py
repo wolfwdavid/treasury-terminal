@@ -75,3 +75,7 @@ def test_stream_emits_snapshot(client):
 @pytest.mark.skipif(not (tools.ROOT / "web" / "index.html").exists(), reason="web/index.html not built yet")
 def test_root_serves_index(client):
     assert client.get("/").status_code == 200
+
+
+def test_intake_router_mounted(client):
+    assert client.get("/api/intake/samples").status_code == 200

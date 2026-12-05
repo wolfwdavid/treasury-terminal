@@ -21,8 +21,14 @@ CURRENCIES = ["USD", "EUR", "GBP", "JPY"]
 # invoices:  invoice_id(str "INV-000001"), customer_id, currency, amount(float, invoice ccy),
 #            amount_usd(float at issue fx), issue_date, due_date, paid_date(NaT = open), disputed(bool),
 #            disputed_at_issue(bool, always False -- use this for features), fx_rate_at_issue(float, USD per 1 unit ccy)
-# payables:  item_id, category(payroll|rent|saas|ap|tax|debt), currency, amount(float, ccy), amount_usd, due_date
-# cash_history: date, balance_usd  (daily operating-account balance for last 24 months, consistent with ledger)
+# payables:  item_id, category(payroll|rent|utilities|tax|debt), currency, amount(float, ccy), amount_usd, due_date
+#            (non-vendor outflows; meat vendor AP lives in vendor_invoices)
+# cash_history: date, balance_usd  (daily operating-account balance for last 24 months: AR + POS in, payables + vendor out)
+# pos_sales: date, store_id("S1".."S6"), store_name, sales_usd, card_share, settle_date (card cash lands; cash same day)
+# vendors:   vendor_id("V01".."V10"), name, category, terms_days, discount_pct (percent, 2.0 = 2%), discount_days, address
+# vendor_invoices: invoice_no, vendor_id, po_no, invoice_date, received_date, due_date, amount_usd,
+#            lines[{sku, desc, qty_lb, unit_price}], po_qty_lb, received_qty_lb, warehouse_signed, driver_signed,
+#            source('ERP'|'PAPER'), status('paid'|'open'), paid_date (NaT when open). Paid only on Tue/Thu runs.
 
 
 class Ledger(TypedDict):
@@ -31,6 +37,9 @@ class Ledger(TypedDict):
     payables: pd.DataFrame
     opening_cash: float          # operating-account balance at ASOF (USD)
     cash_history: pd.DataFrame
+    pos_sales: pd.DataFrame
+    vendors: pd.DataFrame
+    vendor_invoices: pd.DataFrame
 
 
 # ---------------------------------------------------------------- Market (engine.data.market.fetch_all)
@@ -89,13 +98,16 @@ class Snapshot(TypedDict):
     kpis: dict[str, float]
     # keys: operating_cash, buffer, idle_cash (= operating_cash - buffer), investable (ladder total),
     #       blended_yield (pct), cash_at_risk (P5 of min balance), dso, bpdso, add, coverage_weeks
-    #       (operating_cash / avg weekly gross disbursements), low_conf_ar_share (0..1), fx_var95
+    #       (operating_cash / avg weekly gross disbursements), low_conf_ar_share (0..1), fx_var95,
+    #       next_payment_run_date, next_payment_run_usd, ap_held_usd, discount_savings_usd, pos_7d_sales
     market: dict[str, Any]
     # {asof, rates{SOFR,EFFR,OBFR}, tbills{4w:{bdr,cey},...}, fx_pairs{EURUSD,GBPUSD,USDJPY},
     #  spark{SOFR:[...30], DTB3:[...60], EURUSD:[...60]}, trends{DTB3:{slope_bp_per_month, dir:"up|down|flat"}, EURUSD:{...}}}
     sources: list[Source]
     forecast: dict[str, Any]
-    # {weeks:[{week, week_start, receipts, disbursements, net, end_det, p5, p50, p95}], cash_at_risk, min_week,
+    # {weeks:[{week, week_start, receipts, disbursements, net, end_det, p5, p50, p95,
+    #          receipts_ar (wholesale), receipts_pos (retail, MC mean), disb_vendor (Tue/Thu runs: open book + run-rate
+    #          purchases, HOLD excluded, discounts net), disb_vendor_open, disb_other (payables), held_usd}], cash_at_risk, min_week,
     #  buffer, opening_cash, actuals:[{week_start, end_balance}] (last 4 weeks)}
     variance: dict[str, Any]
     # {weeks:[{week_start, forecast, actual, variance, pct}], by_category:[{category, forecast, actual, variance}],
@@ -120,12 +132,23 @@ class Snapshot(TypedDict):
     delta: list[dict[str, Any]]           # [{kind, subject, from, to, tag:"ESCALATED|IMPROVED", severity}];
     #  kind "customer" cards: from/to are "39%" strings (from may be None), plus exposure_usd, detail
     policy: dict[str, Any]                # copy of policy.json
+    payables: dict[str, Any]
+    # engine.ap.schedule.to_json: {runs:[{date, weekday, n_invoices, total_usd, held_usd, discounts_usd}] (next 8 Tue/Thu),
+    #  invoices:[{invoice_no, vendor, source, invoice_date, received_date, due_date, pay_date, amount_usd, payable_usd,
+    #             match_status, exceptions:[{code, detail, amount_at_risk_usd}], hold,
+    #             discount:{eligible, pct, take, deadline, saving_usd, annualized_pct}}],
+    #  totals:{open_usd, held_usd, next_run_usd, discount_savings_usd}, hurdle_pct, tbill_13w_cey}
+    sales: dict[str, Any]
+    # {weekly:[{week_start, receipts_p50, receipts_p5, receipts_p95}] (POS CASH receipts), daily:[{date, p50, p5, p95}] (SALES),
+    #  mape, baseline_mape, components:{dow_factors, holiday_lift, trend_pct_yoy, card_share, card_lag_pmf},
+    #  store_trends:[{store_id, store_name, sales_8w, yoy_pct, z, cusum_min, slipping}]}
 
 
 class Proposal(TypedDict):
     id: str
-    kind: Literal["tbill_ladder", "collection", "mmf_sweep"]
-    params: dict[str, Any]       # tbill_ladder: {legs:[{tenor, amount}], total}; collection: {invoice_ids, email}
+    kind: Literal["tbill_ladder", "collection", "mmf_sweep", "payment_run"]
+    params: dict[str, Any]       # tbill_ladder: {legs:[{tenor, amount}], total}; collection: {invoice_ids, email};
+    #                              payment_run: {run_date, invoices:[[invoice_no, source]], total, discounts_usd, held_excluded}
     rationale: str
     evidence_refs: list[str]
     policy: dict[str, Any]       # {passed: bool, checks:[{name, ok, detail}]}

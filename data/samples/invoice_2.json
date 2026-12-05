@@ -1,0 +1,20 @@
+{
+  "invoice_no": "CLV-11620",
+  "vendor": "Cascade Lamb & Veal",
+  "po_no": "PO-45001",
+  "invoice_date": "2026-12-03",
+  "terms_days": 45,
+  "terms": "Net 45",
+  "lines": [
+    {
+      "sku": "LB-RACK-FR",
+      "desc": "Lamb rack, frenched",
+      "qty_lb": 500.0,
+      "unit_price": 16.4,
+      "amount_usd": 8200.0
+    }
+  ],
+  "total_usd": 8200.0,
+  "warehouse_signed": true,
+  "driver_signed": true
+}

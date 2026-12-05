@@ -83,7 +83,7 @@ def test_thin_history_ci_is_wide(ledger):
 
 def test_halcyon_ranks_below_median(book):
     s, _, _ = book
-    hal = s[s.customer_name == "Halcyon Retail"]
+    hal = s[s.customer_name == "Halcyon Hospitality Group"]
     assert len(hal) and (hal.p_ens < s.p_ens.median()).all()
 
 

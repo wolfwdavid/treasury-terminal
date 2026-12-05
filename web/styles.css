@@ -180,3 +180,12 @@ pre.email { white-space:pre-wrap; background:rgba(0,0,0,.3); padding:6px; margin
 .drawer h3 { font:700 18px var(--sans); margin:0 0 4px; }
 .rules { display:flex; gap:4px; flex-wrap:wrap; margin:6px 0; }
 .rules span { border:1px solid var(--warn); color:var(--warn); padding:1px 5px; font-size:9px; }
+
+/* company line + payables tab */
+.company { font-size:9px; letter-spacing:.18em; white-space:nowrap; }
+.pane h3.lbl { margin:12px 0 6px; font-weight:500; }
+.runs { display:grid; grid-template-columns:repeat(auto-fill, minmax(130px, 1fr)); gap:8px; }
+.run { border:1px solid var(--border-bright); padding:8px; }
+.run.next { border-color:var(--accent); }
+.run b { display:block; font:700 15px var(--sans); }
+.reason { display:inline-block; border:1px solid var(--down); color:var(--down); font-size:9px; letter-spacing:.08em; padding:1px 5px; margin:1px 2px 1px 0; }

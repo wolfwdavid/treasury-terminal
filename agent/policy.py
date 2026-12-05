@@ -1,6 +1,10 @@
 """Deterministic policy engine. Pure functions: no LLM, no I/O."""
 from __future__ import annotations
 
+from datetime import date, timedelta
+
+from engine.ap.calendar import is_run_day
+
 
 def _m(x: float) -> str:
     return f"{'-' if x < 0 else ''}${abs(x) / 1e6:,.2f}M"
@@ -29,6 +33,33 @@ def check_buffer(legs: list[dict], snapshot: dict) -> dict:
         detail += f"; breaches buffer in {breaches} of {len(snapshot['forecast']['weeks'])} weeks"
     return {"name": "buffer_p5_path", "ok": breaches == 0, "detail": detail,
             "week": w["week"], "p5": w["p5"], "locked": locked, "buffer": buffer, "margin": margin}
+
+
+def check_payment_run(params: dict, snapshot: dict) -> list[dict]:
+    """Tue/Thu bank day only, no HOLD invoice, every invoice open and scheduled, and the run's week keeps P5 >= buffer
+    (the run is already in the forecast's disbursements, so this checks the balance after paying it)."""
+    d = params.get("run_date") or ""
+    inv = {(i["invoice_no"], i["source"]): i for i in (snapshot.get("payables") or {}).get("invoices", [])}
+    nos = [tuple(k) for k in params.get("invoices", [])]
+    held = ["/".join(k) for k in nos if inv.get(k, {}).get("hold")]
+    unknown = ["/".join(k) for k in nos if k not in inv]
+    try:
+        run_ok = is_run_day(d)
+    except ValueError:
+        run_ok = False
+    checks = [{"name": "run_day_tue_thu", "ok": run_ok,
+               "detail": f"{d} is a Tue/Thu bank day" if run_ok else f"{d or 'no date'} is not a Tue/Thu bank day"},
+              {"name": "no_hold_invoices", "ok": not held,
+               "detail": f"on HOLD: {held}" if held else "no invoice with a 3-way-match exception"},
+              {"name": "invoices_open", "ok": bool(nos) and not unknown,
+               "detail": f"unknown/closed: {unknown}" if unknown else f"{len(nos)} open invoice(s)"}]
+    buffer = snapshot["forecast"].get("buffer", snapshot["kpis"]["buffer"])
+    wk = next((w for w in snapshot["forecast"]["weeks"] if run_ok and date.fromisoformat(w["week_start"])
+               <= date.fromisoformat(d) < date.fromisoformat(w["week_start"]) + timedelta(days=7)), None)
+    checks.append({"name": "buffer_p5_path", "ok": bool(wk) and wk["p5"] >= buffer,
+                   "detail": (f"week {wk['week']} P5 {_m(wk['p5'])} after the run vs buffer {_m(buffer)}" if wk
+                              else "run date outside the 13-week forecast")})
+    return checks
 
 
 def _stale(snapshot: dict, policy: dict) -> list[str]:
@@ -72,6 +103,9 @@ def validate(proposal: dict, snapshot: dict, policy: dict, executed_today: float
         hard.append({"name": "invoices_open", "ok": bool(params["invoice_ids"]) and not missing,
                      "detail": f"unknown/closed: {missing}" if missing else f"{len(params['invoice_ids'])} open invoice(s)"})
         auto_max = policy["auto_collection_max_usd"]
+    elif kind == "payment_run":
+        hard += check_payment_run(params, snapshot)
+        auto_max = 0  # paying vendors always needs a human
     else:
         hard.append({"name": "kind_supported", "ok": False, "detail": f"unsupported proposal kind {kind}"})
         auto_max = 0

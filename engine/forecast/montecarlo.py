@@ -4,7 +4,10 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from engine.ap.schedule import build_ap_schedule, projected_purchases
 from engine.contracts import ASOF, HORIZON_WEEKS
+from engine.data.generator import PO_PRICES
+from engine.forecast.sales import forecast_pos
 from engine.forecast.twcf import billing_kernel, bucket, deterministic, load_policy
 
 MC_SEED = 7
@@ -99,6 +102,25 @@ def _actuals(cash_history: pd.DataFrame, first_monday: pd.Timestamp, n: int = 4)
     return out
 
 
+def vendor_ap(ledger, asof, market, policy: dict, edges: np.ndarray) -> dict:
+    """Vendor cash-out per forecast week: open invoices on their Tue/Thu run (HOLD excluded, discounts taken where
+    TAKE) plus run-rate purchases not yet invoiced. Also the held amount per week and the open schedule itself."""
+    asof = pd.Timestamp(asof)
+    sched = build_ap_schedule(ledger["vendors"], ledger["vendor_invoices"], asof, policy["deposit_rate"],
+                              market["tbills"]["13w"]["cey"], po_prices=PO_PRICES)
+    proj = projected_purchases(ledger["vendors"], ledger["vendor_invoices"], asof, int(edges[-1]),
+                               sched.attrs["hurdle_pct"])
+    W = len(edges) - 1
+
+    def weekly(dates, usd) -> np.ndarray:
+        w = bucket((pd.to_datetime(dates) - asof).dt.days.to_numpy(float), edges)
+        return np.bincount(w[w >= 0], np.asarray(usd, float)[w >= 0], W)
+
+    held = sched[sched.hold]
+    return {"schedule": sched, "open": weekly(sched.pay_date, sched.cash_usd),
+            "projected": weekly(proj.pay_date, proj.cash_usd), "held": weekly(held.pay_date, held.amount_usd)}
+
+
 def forecast_13w(ledger, scores, ttp, market, asof=ASOF, n_paths: int = 5000, policy: dict | None = None,
                  seed: int = MC_SEED, shock_sd: float | None = None) -> dict:
     """Contract `forecast` dict plus 'paths' (ndarray [n_paths, 13] end balances; drop before serialising).
@@ -115,16 +137,28 @@ def forecast_13w(ledger, scores, ttp, market, asof=ASOF, n_paths: int = 5000, po
         d = scores[scores.doubtful | (scores.days_to_due < -30)]
         haz = dict(zip(d.invoice_id, -np.log1p(-d.p_paid_30d.clip(upper=1 - 1e-9)) / 30))
     det = deterministic(ledger, ttp, asof, market["fx_spot"], ids=ids, weeks=HORIZON_WEEKS, hazard=haz)
+    W = HORIZON_WEEKS
+    ap = vendor_ap(ledger, asof, market, policy, det["edges"]) if "vendor_invoices" in ledger else None
+    pos = forecast_pos(ledger["pos_sales"], asof, n_paths=n_paths, seed=seed) if "pos_sales" in ledger else None
+    rec_ar, disb_other = det["receipts"], det["disb"]
+    rec_pos = pos["paths_weekly"].mean(axis=0) if pos else np.zeros(W)
+    disb_vendor = ap["open"] + ap["projected"] if ap else np.zeros(W)
+    det = {**det, "receipts": rec_ar + rec_pos, "disb": disb_other + disb_vendor}
     opening = float(ledger["opening_cash"])
     end_det = opening + np.cumsum(det["receipts"] - det["disb"])
     shock_sd = calibrate_shock(ledger["invoices"], asof) if shock_sd is None else shock_sd
     paths = simulate(det, market, opening, shock_sd, n_paths, seed)
+    if pos:  # simulate() draws wholesale AR only; retail receipt paths are independent of its payment shock
+        paths = paths + np.cumsum(pos["paths_weekly"], axis=1)
     p5, p50, p95 = np.percentile(paths, [5, 50, 95], axis=0)
     buffer = policy["min_buffer_weeks"] * float(det["disb"].mean())    # avg weekly gross disbursements
 
     weeks = [{"week": w + 1, "week_start": det["starts"][w].date().isoformat(),
               "receipts": float(det["receipts"][w]), "disbursements": float(det["disb"][w]),
               "net": float(det["receipts"][w] - det["disb"][w]), "end_det": float(end_det[w]),
+              "receipts_ar": float(rec_ar[w]), "receipts_pos": float(rec_pos[w]),
+              "disb_vendor": float(disb_vendor[w]), "disb_vendor_open": float(ap["open"][w]) if ap else 0.0,
+              "disb_other": float(disb_other[w]), "held_usd": float(ap["held"][w]) if ap else 0.0,
               "p5": float(p5[w]), "p50": float(p50[w]), "p95": float(p95[w])} for w in range(HORIZON_WEEKS)]
     gross = np.cumsum(det["receipts"] + det["disb"])
     return {
@@ -137,5 +171,7 @@ def forecast_13w(ledger, scores, ttp, market, asof=ASOF, n_paths: int = 5000, po
         "n_paths": n_paths,
         "shock_sd": shock_sd,
         "mc_p50_gap": float(np.max(np.abs(p50 - end_det) / gross)),     # vs deterministic, per gross flows to date
-        "paths": paths,
+        "paths": paths,          # ndarray; pop before serialising
+        "ap_schedule": ap["schedule"] if ap else None,   # DataFrame; pop before serialising
+        "pos": pos,              # forecast_pos dict incl. paths_weekly; pop before serialising
     }

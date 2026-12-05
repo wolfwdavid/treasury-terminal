@@ -1,0 +1,26 @@
+.intake { display:flex; flex-direction:column; gap:10px; }
+.intake-top { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+.intake-drop { border:1px dashed var(--border-bright); padding:14px 16px; cursor:pointer; color:var(--dim); letter-spacing:.1em; font-size:10px; }
+.intake-drop:hover, .intake-drop:focus, .intake-drop.over { border-color:var(--accent); color:var(--accent); outline:none; }
+.intake-thumbs { display:flex; gap:6px; }
+.intake-thumbs img { width:46px; height:60px; object-fit:cover; border:1px solid var(--border); cursor:pointer; opacity:.7; }
+.intake-thumbs img:hover, .intake-thumbs img:focus, .intake-thumbs img.on { opacity:1; border-color:var(--accent); outline:none; }
+.intake-status { font-size:10px; letter-spacing:.08em; }
+.intake-spin { display:inline-block; width:9px; height:9px; border:2px solid var(--accent); border-right-color:transparent; border-radius:50%;
+  animation:intake-spin .8s linear infinite; vertical-align:-1px; }
+@keyframes intake-spin { to { transform:rotate(360deg); } }
+.intake-body { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:12px; }
+@media (max-width:800px) { .intake-body { grid-template-columns:1fr; } }
+.intake-img { border:1px solid var(--border); background:var(--glass); min-height:200px; display:grid; place-items:center; }
+.intake-img img { width:100%; height:auto; display:block; }
+.intake-out { display:flex; flex-direction:column; gap:8px; min-width:0; }
+.intake-match { display:flex; align-items:center; gap:8px; font-size:12px; }
+.intake-match .chip { font-size:11px; padding:2px 8px; }
+.intake-match .chip.up { color:var(--up); } .intake-match .chip.down { color:var(--down); } .intake-match .chip.warn { color:var(--warn); }
+.intake-exc { margin:0; padding-left:16px; color:var(--down); }
+.intake-exc.warn { color:var(--warn); }
+.intake-fields, .intake-lines { width:100%; border-collapse:collapse; }
+.intake-fields th, .intake-lines th { text-align:left; color:var(--dim); font-weight:400; padding:3px 6px; border-bottom:1px solid var(--border); }
+.intake-fields td, .intake-lines td { padding:3px 6px; border-bottom:1px solid var(--border); }
+.intake-fields th { width:42%; }
+.intake .r { text-align:right; }

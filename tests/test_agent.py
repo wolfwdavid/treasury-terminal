@@ -200,3 +200,73 @@ def test_invest_all_story_on_real_snapshot():
     assert second["status"] == "PENDING_APPROVAL" and all(c["ok"] for c in second["checks"])
     assert second["params"]["total"] == pytest.approx(snap["ladder"]["total"]) and second["params"]["total"] > 250_000
     assert second["approvals_required"] == 2
+
+
+# ------------------------------------------------------------------ vendor payables (Prime Cut Provisions)
+def _inv(no, pay_date, amt, hold=False, source="ERP", take=False, code=None):
+    return {"invoice_no": no, "vendor": "High Plains Angus Ranch", "source": source, "pay_date": pay_date,
+            "amount_usd": amt, "payable_usd": amt, "hold": hold, "match_status": "EXCEPTION" if hold else "MATCHED",
+            "exceptions": [{"code": code, "detail": "x", "amount_at_risk_usd": amt}] if hold else [],
+            "discount": {"eligible": take, "pct": 2.0 if take else 0.0, "take": take, "deadline": pay_date,
+                         "saving_usd": round(amt * 0.02, 2) if take else 0.0, "annualized_pct": 21.28 if take else None}}
+
+
+@pytest.fixture
+def with_payables():
+    snap = copy.deepcopy(FIX)
+    snap["payables"] = {
+        "runs": [{"date": "2026-12-08", "weekday": "Tue", "n_invoices": 1, "total_usd": 100000.0, "held_usd": 0.0, "discounts_usd": 0.0},
+                 {"date": "2026-12-10", "weekday": "Thu", "n_invoices": 2, "total_usd": 498000.0, "held_usd": 95000.0, "discounts_usd": 2000.0}],
+        "invoices": [_inv("A-1", "2026-12-08", 100000.0), _inv("B-1", "2026-12-10", 300000.0),
+                     _inv("C-1", "2026-12-10", 100000.0, take=True),
+                     _inv("C-1", "2026-12-10", 95000.0, hold=True, source="PAPER", code="DUPLICATE")],
+        "totals": {"open_usd": 595000.0, "held_usd": 95000.0, "next_run_usd": 100000.0, "discount_savings_usd": 2000.0},
+        "hurdle_pct": 4.32, "tbill_13w_cey": 4.32}
+    tools.set_snapshot(snap)
+    return snap
+
+
+def test_payment_run_excludes_held_and_needs_two_approvers(with_payables):
+    steps = _run("What are we paying Thursday?")
+    assert [s["tool"] for s in steps[:-1]] == ["get_payables", "propose_payment_run"]
+    p = steps[1]["result"]
+    assert p["params"]["run_date"] == "2026-12-10" and p["params"]["total"] == 398000.0   # 300k + 100k - 2% discount
+    assert p["params"]["held_excluded"] == [["C-1", "PAPER"]] and ["C-1", "ERP"] in p["params"]["invoices"]
+    assert p["status"] == "PENDING_APPROVAL" and p["approvals_required"] == 2 and all(c["ok"] for c in p["checks"])
+    ans = steps[-1]["answer"]
+    assert "21.28% annualized" in ans and "4.32% CEY" in ans and "DUPLICATE" in ans
+
+
+def test_payment_run_policy_blocks(with_payables):
+    pol = tools.policy()
+    base = {"kind": "payment_run", "params": {"run_date": "2026-12-10", "invoices": [["B-1", "ERP"]], "total": 300000.0}}
+    assert validate(base, with_payables, pol)["status"] == "PENDING_APPROVAL"
+    small = {**base, "params": {**base["params"], "total": 1000.0}}
+    assert validate(small, with_payables, pol)["approvals_required"] == 1        # payments never auto-execute
+    for params, check in [({"invoices": [["C-1", "PAPER"]]}, "no_hold_invoices"),
+                          ({"run_date": "2026-12-09"}, "run_day_tue_thu"),          # Wednesday
+                          ({"run_date": "2026-11-26"}, "run_day_tue_thu")]:         # Thanksgiving Thursday
+        r = validate({**base, "params": {**base["params"], **params}}, with_payables, pol)
+        assert r["status"] == "BLOCKED" and not next(c for c in r["checks"] if c["name"] == check)["ok"]
+    tight = copy.deepcopy(with_payables)
+    tight["forecast"]["weeks"][0]["p5"] = tight["forecast"]["buffer"] - 1
+    r = validate(base, tight, pol)
+    assert r["status"] == "BLOCKED" and not next(c for c in r["checks"] if c["name"] == "buffer_p5_path")["ok"]
+
+
+def test_discount_question_does_not_propose(with_payables):
+    steps = _run("Should we take early-pay discounts?")
+    assert [s["tool"] for s in steps[:-1]] == ["get_payables"] and "take them" in steps[-1]["answer"]
+
+
+def test_sales_intent():
+    snap = copy.deepcopy(FIX)
+    snap["kpis"]["pos_7d_sales"] = 1474714.3
+    snap["sales"] = {"weekly": [{"week_start": "2026-12-07", "receipts_p50": 1.56e6, "receipts_p5": 1.54e6, "receipts_p95": 1.59e6}],
+                     "mape": 0.026, "baseline_mape": 0.042,
+                     "components": {"dow_factors": {"Mon": 0.8, "Sat": 1.44}, "trend_pct_yoy": 0.039},
+                     "store_trends": [{"store_name": "Prime Cut Westgate", "yoy_pct": -0.2, "slipping": True}]}
+    tools.set_snapshot(snap)
+    steps = _run("How are store sales?")
+    assert steps[0]["tool"] == "get_sales_forecast"
+    assert "Prime Cut Westgate (-20.0% YoY)" in steps[-1]["answer"] and "2.6% vs 4.2%" in steps[-1]["answer"]

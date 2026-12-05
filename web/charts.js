@@ -31,14 +31,18 @@ const Charts = (() => {
     const lo = pad(w.map(r => r.p5)), band = pad(w.map(r => r.p95 - r.p5));
     draw(id, {
       grid: { left: 56, right: 60, top: 52, bottom: 28 },
-      legend: { top: 0, textStyle: { color: C.dim, fontSize: 9 }, data: ['P50', 'P5–P95', 'Receipts', 'Disbursements', 'Actual', 'Buffer'] },
+      legend: { top: 0, textStyle: { color: C.dim, fontSize: 9 }, data: ['P50', 'P5–P95', 'Wholesale AR', 'Retail POS', 'Vendor AP', 'Payroll + other', 'Held AP', 'Actual', 'Buffer'] },
       tooltip: { ...base.tooltip, valueFormatter: usdM },
       xAxis: axis({ type: 'category', data: cats }),
       yAxis: [axis({ type: 'value', scale: true, axisLabel: { color: C.dim, fontSize: 9, formatter: usdM } }),
                axis({ type: 'value', splitLine: { show: false }, axisLabel: { color: C.dim, fontSize: 9, formatter: usdM } })],
       series: [
-        { name: 'Receipts', type: 'bar', yAxisIndex: 1, data: pad(w.map(r => r.receipts)), itemStyle: { color: 'rgba(105,240,174,.28)' }, barGap: '10%' },
-        { name: 'Disbursements', type: 'bar', yAxisIndex: 1, data: pad(w.map(r => -r.disbursements)), itemStyle: { color: 'rgba(255,95,99,.28)' } },
+        // stacked flows; older snapshots without the split fall back to the totals
+        { name: 'Wholesale AR', type: 'bar', stack: 'in', yAxisIndex: 1, data: pad(w.map(r => r.receipts_ar ?? r.receipts)), itemStyle: { color: 'rgba(105,240,174,.28)' }, barGap: '10%' },
+        { name: 'Retail POS', type: 'bar', stack: 'in', yAxisIndex: 1, data: pad(w.map(r => r.receipts_pos ?? 0)), itemStyle: { color: 'rgba(68,204,255,.35)' } },
+        { name: 'Vendor AP', type: 'bar', stack: 'out', yAxisIndex: 1, data: pad(w.map(r => -(r.disb_vendor ?? 0))), itemStyle: { color: 'rgba(255,95,99,.38)' } },
+        { name: 'Payroll + other', type: 'bar', stack: 'out', yAxisIndex: 1, data: pad(w.map(r => -(r.disb_other ?? r.disbursements))), itemStyle: { color: 'rgba(255,184,76,.3)' } },
+        { name: 'Held AP', type: 'bar', stack: 'out', yAxisIndex: 1, data: pad(w.map(r => -(r.held_usd ?? 0))), itemStyle: { color: 'transparent', borderColor: C.down, borderType: 'dashed' } },
         { name: 'p5base', type: 'line', data: lo, stack: 'band', lineStyle: { opacity: 0 }, symbol: 'none', tooltip: { show: false } },
         { name: 'P5–P95', type: 'line', data: band, stack: 'band', lineStyle: { opacity: 0 }, symbol: 'none', areaStyle: { color: 'rgba(68,204,255,.16)' }, itemStyle: { color: C.cyan }, tooltip: { show: false } },
         { name: 'P50', type: 'line', data: pad(w.map(r => r.p50)), smooth: true, symbolSize: 4, lineStyle: { color: C.gold, width: 2 }, itemStyle: { color: C.gold } },

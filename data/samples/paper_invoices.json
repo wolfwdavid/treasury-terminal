@@ -1,0 +1,115 @@
+{
+  "invoices": [
+    {
+      "invoice_no": "PGB-20076",
+      "vendor_id": "V03",
+      "vendor": {
+        "name": "Prairie Gold Beef",
+        "address": "900 Railyard Ave, Grand Island, NE 68801"
+      },
+      "po_no": "PO-45006",
+      "invoice_date": "2026-12-04",
+      "received_date": "2026-12-04",
+      "due_date": "2027-01-03",
+      "terms": "Net 30",
+      "amount_usd": 31484.5,
+      "lines": [
+        {
+          "sku": "BF-RIB-112A",
+          "desc": "Beef ribeye roll, lip-on, choice",
+          "qty_lb": 1100,
+          "unit_price": 11.85
+        },
+        {
+          "sku": "BF-BRS-120",
+          "desc": "Brisket, whole packer",
+          "qty_lb": 2010,
+          "unit_price": 5.65
+        },
+        {
+          "sku": "BF-GRD-8020",
+          "desc": "Ground beef 80/20, 10 lb chubs",
+          "qty_lb": 1730,
+          "unit_price": 4.1
+        }
+      ],
+      "po_qty_lb": 4840,
+      "received_qty_lb": 4840,
+      "warehouse_signed": true,
+      "driver_signed": true,
+      "warehouse_signer": "M. Alvarez",
+      "driver_signer": "R. Patel",
+      "source": "PAPER",
+      "status": "open",
+      "paid_date": null
+    },
+    {
+      "invoice_no": "CLV-11620",
+      "vendor_id": "V08",
+      "vendor": {
+        "name": "Cascade Lamb & Veal",
+        "address": "4400 Valley Mill Rd, Yakima, WA 98901"
+      },
+      "po_no": "PO-45001",
+      "invoice_date": "2026-12-03",
+      "received_date": "2026-12-04",
+      "due_date": "2027-01-17",
+      "terms": "Net 45",
+      "amount_usd": 8200.0,
+      "lines": [
+        {
+          "sku": "LB-RACK-FR",
+          "desc": "Lamb rack, frenched",
+          "qty_lb": 500,
+          "unit_price": 16.4
+        }
+      ],
+      "po_qty_lb": 500,
+      "received_qty_lb": 460,
+      "warehouse_signed": true,
+      "driver_signed": true,
+      "warehouse_signer": "J. Brooks",
+      "driver_signer": "D. Kowalski",
+      "source": "PAPER",
+      "status": "open",
+      "paid_date": null
+    },
+    {
+      "invoice_no": "BRP-36696",
+      "vendor_id": "V06",
+      "vendor": {
+        "name": "Blue Ridge Poultry",
+        "address": "620 Shenandoah Pkwy, Harrisonburg, VA 22801"
+      },
+      "po_no": "PO-45009",
+      "invoice_date": "2026-12-04",
+      "received_date": "2026-12-04",
+      "due_date": "2027-01-03",
+      "terms": "Net 30",
+      "amount_usd": 157003.0,
+      "lines": [
+        {
+          "sku": "PO-THGH-BL",
+          "desc": "Chicken thighs, boneless",
+          "qty_lb": 17980,
+          "unit_price": 2.35
+        },
+        {
+          "sku": "PO-WING-J",
+          "desc": "Chicken wings, jumbo",
+          "qty_lb": 33750,
+          "unit_price": 3.4
+        }
+      ],
+      "po_qty_lb": 51730,
+      "received_qty_lb": 51730,
+      "warehouse_signed": false,
+      "driver_signed": true,
+      "warehouse_signer": "",
+      "driver_signer": "S. Okafor",
+      "source": "PAPER",
+      "status": "open",
+      "paid_date": null
+    }
+  ]
+}

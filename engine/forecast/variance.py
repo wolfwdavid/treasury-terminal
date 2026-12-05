@@ -21,8 +21,17 @@ def truncate(ledger, t0) -> dict:
     inv = inv[inv.issue_date <= t0].copy()
     inv.loc[inv.paid_date > t0, "paid_date"] = pd.NaT
     hist = ledger["cash_history"]
-    return {**ledger, "invoices": inv, "opening_cash": float(hist[hist.date <= t0].balance_usd.iloc[-1]),
-            "cash_history": hist[hist.date <= t0]}
+    out = {**ledger, "invoices": inv, "opening_cash": float(hist[hist.date <= t0].balance_usd.iloc[-1]),
+           "cash_history": hist[hist.date <= t0]}
+    if "vendor_invoices" in ledger:
+        vi = ledger["vendor_invoices"]
+        vi = vi[vi.invoice_date <= t0].copy()
+        vi.loc[vi.paid_date > t0, "paid_date"] = pd.NaT
+        vi["status"] = np.where(vi.paid_date.notna(), "paid", "open")
+        out["vendor_invoices"] = vi
+    if "pos_sales" in ledger:
+        out["pos_sales"] = ledger["pos_sales"][ledger["pos_sales"].date <= t0]
+    return out
 
 
 def backtest(ledger, ttp, asof=ASOF, lookback_weeks: int = 4) -> dict:

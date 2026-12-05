@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from engine.ap.schedule import to_json as ap_json
 from engine.contracts import ASOF, SEED
 from engine.data.generator import generate
 from engine.data.market import fetch_all, to_json
@@ -22,6 +23,7 @@ from engine.forecast.collections import collections
 from engine.forecast.fx import fx_risk
 from engine.forecast.ladder import recommend_ladder
 from engine.forecast.montecarlo import forecast_13w
+from engine.forecast.sales import detect_sales_trends
 from engine.forecast.twcf import load_policy
 from engine.forecast.variance import backtest, truncate
 from engine.scoring.ensemble import score_open_book
@@ -57,7 +59,7 @@ def jsonable(x):
     return x
 
 
-def _kpis(ledger, fc, ladder, metrics, trends, fx) -> dict:
+def _kpis(ledger, fc, ladder, metrics, trends, fx, payables, asof) -> dict:
     cash = float(ledger["opening_cash"])
     legs = ladder["legs"]
     dso = trends["dso"][-1] if trends["dso"] else {}
@@ -73,7 +75,34 @@ def _kpis(ledger, fc, ladder, metrics, trends, fx) -> dict:
         "coverage_weeks": cash / disb if disb else None,
         "low_conf_ar_share": metrics["low_conf_ar_share"],
         "fx_var95": fx["var95"],
+        **_ap_kpis(payables),
+        "pos_7d_sales": _pos_7d(ledger, asof),
     }
+
+
+def _ap_kpis(payables: dict | None) -> dict:
+    if not payables:
+        return {}
+    run = payables["runs"][0] if payables["runs"] else {}
+    return {"next_payment_run_date": run.get("date"), "next_payment_run_usd": run.get("total_usd"),
+            "ap_held_usd": payables["totals"]["held_usd"], "discount_savings_usd": payables["totals"]["discount_savings_usd"]}
+
+
+def _pos_7d(ledger, asof) -> float | None:
+    """Retail sales over the 7 days ending at asof."""
+    if "pos_sales" not in ledger:
+        return None
+    p, t = ledger["pos_sales"], pd.Timestamp(asof)
+    return float(p[(p.date > t - pd.Timedelta(days=7)) & (p.date <= t)].sales_usd.sum())
+
+
+def _sales(pos: dict | None, ledger, asof) -> dict:
+    """Snapshot key 'sales': POS forecast without the Monte Carlo paths, plus per-store trend flags."""
+    if not pos:
+        return {}
+    return {"weekly": pos["weekly"], "daily": pos["daily"], "mape": pos["mape_backtest"],
+            "baseline_mape": pos["mape_baseline"], "components": pos["components"],
+            "store_trends": detect_sales_trends(ledger["pos_sales"], asof)}
 
 
 def _compute(ledger, market, mjson, asof, policy, full: bool = True) -> dict:
@@ -82,11 +111,14 @@ def _compute(ledger, market, mjson, asof, policy, full: bool = True) -> dict:
     fc = forecast_13w(ledger, scores, ttp, market, asof=asof, policy=policy, n_paths=5000 if full else 2000)
     ladder = recommend_ladder(fc, market, policy)
     fc.pop("paths")
+    sched, pos = fc.pop("ap_schedule"), fc.pop("pos")
+    payables = None if sched is None else {**ap_json(sched), "hurdle_pct": sched.attrs["hurdle_pct"],
+                                           "tbill_13w_cey": market["tbills"]["13w"]["cey"]}
     fx = fx_risk(ledger, scores, market, asof=asof)
     trends = detect_all(ledger, mjson, asof=str(pd.Timestamp(asof).date()))
     return {
         "asof": str(pd.Timestamp(asof).date()),
-        "kpis": _kpis(ledger, fc, ladder, metrics, trends, fx),
+        "kpis": _kpis(ledger, fc, ladder, metrics, trends, fx, payables, asof),
         "market": mjson,
         "sources": market["sources"],
         "forecast": fc,
@@ -100,6 +132,8 @@ def _compute(ledger, market, mjson, asof, policy, full: bool = True) -> dict:
         "fx": fx,
         "collections": collections(scores, market, ttp=ttp),
         "policy": policy,
+        "payables": payables or {},
+        "sales": _sales(pos, ledger, asof),
     }
 
 
@@ -160,4 +194,6 @@ if __name__ == "__main__":
           + f"  pickup ${s['ladder']['pickup_usd']:,.0f}  p_breach {s['ladder'].get('p_breach')}")
     print(f"DSO {k['dso']}  low-conf AR {k['low_conf_ar_share']:.1%}  VaR95 {m(k['fx_var95'])}  "
           f"ens AUC {s['model_metrics']['ens']['auc']:.3f}")
+    print(f"next run {k['next_payment_run_date']} {m(k['next_payment_run_usd'])}  AP held {m(k['ap_held_usd'])}  "
+          f"discounts {m(k['discount_savings_usd'])}  POS 7d {m(k['pos_7d_sales'])}  POS MAPE {s['sales']['mape']:.1%}")
     print(f"alerts {len(s['alerts'])}  delta {len(s['delta'])}  scores {len(s['scores'])}  -> {out_dir() / 'snapshot.json'}")
