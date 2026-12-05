@@ -1,0 +1,747 @@
+{
+ "quality": {
+  "overall": {
+   "score": 87.4,
+   "grade": "B",
+   "n_checks": 15,
+   "n_failed_critical": 4
+  },
+  "dimensions": [
+   {
+    "name": "completeness",
+    "score": 96.1
+   },
+   {
+    "name": "validity",
+    "score": 92.8
+   },
+   {
+    "name": "accuracy",
+    "score": 81.5
+   },
+   {
+    "name": "consistency",
+    "score": 74.2
+   },
+   {
+    "name": "timeliness",
+    "score": 88.0
+   },
+   {
+    "name": "uniqueness",
+    "score": 97.6
+   },
+   {
+    "name": "integrity",
+    "score": 99.1
+   },
+   {
+    "name": "plausibility",
+    "score": 90.3
+   }
+  ],
+  "datasets": [
+   {
+    "name": "ap_invoices",
+    "rows": 4850,
+    "score": 84.2,
+    "critical_failures": 2
+   },
+   {
+    "name": "ar_invoices",
+    "rows": 3120,
+    "score": 89.7,
+    "critical_failures": 1
+   },
+   {
+    "name": "receiving",
+    "rows": 4610,
+    "score": 82.9,
+    "critical_failures": 0
+   },
+   {
+    "name": "pos_sales",
+    "rows": 21840,
+    "score": 93.5,
+    "critical_failures": 0
+   },
+   {
+    "name": "bank_txns",
+    "rows": 6210,
+    "score": 95.8,
+    "critical_failures": 0
+   },
+   {
+    "name": "vendors",
+    "rows": 64,
+    "score": 90.6,
+    "critical_failures": 1
+   }
+  ],
+  "checks": [
+   {
+    "id": "C01",
+    "dataset": "ap_invoices",
+    "dimension": "completeness",
+    "rule": "Every AP invoice has vendor, invoice number, date and total",
+    "severity": "critical",
+    "passed": 4838,
+    "failed": 12,
+    "pass_rate": 0.9975,
+    "threshold": 0.995,
+    "status": "pass",
+    "examples": [
+     "AP-10422",
+     "AP-10587",
+     "AP-11003"
+    ],
+    "fix_hint": "Re-key missing header fields from the paper invoice before posting.",
+    "used_by": [
+     "cash_forecast",
+     "anomaly"
+    ],
+    "pack": "core",
+    "frameworks": [
+     {
+      "name": "DAMA-DMBOK",
+      "ref": "Completeness"
+     },
+     {
+      "name": "ISO/IEC 25012",
+      "ref": "Completeness"
+     },
+     {
+      "name": "SOX / IPE",
+      "ref": "Completeness of AP data used in payment approval"
+     },
+     {
+      "name": "BCBS 239",
+      "ref": "Principle 4 Completeness"
+     },
+     {
+      "name": "SR 11-7",
+      "ref": "Model input data quality"
+     }
+    ]
+   },
+   {
+    "id": "C02",
+    "dataset": "receiving",
+    "dimension": "completeness",
+    "rule": "Receiving log has warehouse signature and catch weight for every case",
+    "severity": "major",
+    "passed": 4402,
+    "failed": 208,
+    "pass_rate": 0.9549,
+    "threshold": 0.98,
+    "status": "warn",
+    "examples": [
+     "RCV-8812",
+     "RCV-8830",
+     "RCV-8901",
+     "RCV-9014",
+     "RCV-9022"
+    ],
+    "fix_hint": "Dock staff must weigh and sign at receipt; scales export weights automatically.",
+    "used_by": [
+     "three_way_match"
+    ],
+    "pack": "meat",
+    "frameworks": [
+     {
+      "name": "DAMA-DMBOK",
+      "ref": "Completeness"
+     },
+     {
+      "name": "ISO/IEC 25012",
+      "ref": "Completeness"
+     },
+     {
+      "name": "SOX / IPE",
+      "ref": "Receiving evidence for 3-way match"
+     }
+    ]
+   },
+   {
+    "id": "V01",
+    "dataset": "ap_invoices",
+    "dimension": "validity",
+    "rule": "Invoice total equals sum of line extensions (lbs x $/lb) within $0.05",
+    "severity": "critical",
+    "passed": 4791,
+    "failed": 59,
+    "pass_rate": 0.9878,
+    "threshold": 0.995,
+    "status": "fail",
+    "examples": [
+     "AP-10233",
+     "AP-10519",
+     "AP-10870",
+     "AP-11241",
+     "AP-11302"
+    ],
+    "fix_hint": "Recompute extensions from catch weight; short-pay or request a corrected invoice.",
+    "used_by": [
+     "cash_forecast",
+     "anomaly"
+    ],
+    "pack": "core",
+    "frameworks": [
+     {
+      "name": "DAMA-DMBOK",
+      "ref": "Validity"
+     },
+     {
+      "name": "ISO/IEC 25012",
+      "ref": "Accuracy"
+     },
+     {
+      "name": "SOX / IPE",
+      "ref": "Accuracy of AP amounts paid"
+     },
+     {
+      "name": "BCBS 239",
+      "ref": "Principle 3 Accuracy & Integrity"
+     },
+     {
+      "name": "SR 11-7",
+      "ref": "Model input data quality"
+     }
+    ]
+   },
+   {
+    "id": "V02",
+    "dataset": "pos_sales",
+    "dimension": "validity",
+    "rule": "Card fee rate between 1.5% and 3.5% of gross ticket",
+    "severity": "minor",
+    "passed": 21702,
+    "failed": 138,
+    "pass_rate": 0.9937,
+    "threshold": 0.99,
+    "status": "pass",
+    "examples": [
+     "POS-77120",
+     "POS-77985"
+    ],
+    "fix_hint": "Check processor statement for interchange downgrades.",
+    "used_by": [
+     "pos_forecast"
+    ],
+    "pack": "core",
+    "frameworks": [
+     {
+      "name": "DAMA-DMBOK",
+      "ref": "Validity"
+     },
+     {
+      "name": "ISO/IEC 25012",
+      "ref": "Accuracy"
+     },
+     {
+      "name": "SR 11-7",
+      "ref": "Model input data quality"
+     }
+    ]
+   },
+   {
+    "id": "A01",
+    "dataset": "ap_invoices",
+    "dimension": "accuracy",
+    "rule": "Beef $/lb within 15% of USDA Choice cutout for the invoice week",
+    "severity": "major",
+    "passed": 4402,
+    "failed": 448,
+    "pass_rate": 0.9076,
+    "threshold": 0.95,
+    "status": "warn",
+    "examples": [
+     "AP-10777",
+     "AP-10778",
+     "AP-10912",
+     "AP-11050"
+    ],
+    "fix_hint": "Compare against contract formula (cutout + markup); dispute outliers.",
+    "used_by": [
+     "cash_forecast",
+     "margin_model"
+    ],
+    "pack": "meat",
+    "frameworks": [
+     {
+      "name": "DAMA-DMBOK",
+      "ref": "Accuracy"
+     },
+     {
+      "name": "ISO/IEC 25012",
+      "ref": "Credibility"
+     },
+     {
+      "name": "SR 11-7",
+      "ref": "Model input data quality"
+     }
+    ]
+   },
+   {
+    "id": "K01",
+    "dataset": "receiving",
+    "dimension": "consistency",
+    "rule": "Invoiced lbs match received lbs within 1% (3-way match)",
+    "severity": "major",
+    "passed": 3961,
+    "failed": 649,
+    "pass_rate": 0.8592,
+    "threshold": 0.95,
+    "status": "fail",
+    "examples": [
+     "RCV-8702",
+     "RCV-8755",
+     "RCV-8811",
+     "RCV-8919",
+     "RCV-9100"
+    ],
+    "fix_hint": "Request credit memos for short-shipped weight before paying.",
+    "used_by": [
+     "three_way_match",
+     "anomaly"
+    ],
+    "pack": "core",
+    "frameworks": [
+     {
+      "name": "DAMA-DMBOK",
+      "ref": "Consistency"
+     },
+     {
+      "name": "ISO/IEC 25012",
+      "ref": "Consistency"
+     },
+     {
+      "name": "SOX / IPE",
+      "ref": "3-way match control"
+     }
+    ]
+   },
+   {
+    "id": "K02",
+    "dataset": "bank_txns",
+    "dimension": "consistency",
+    "rule": "Every ledger cash entry reconciles to a bank transaction within 3 days",
+    "severity": "major",
+    "passed": 6012,
+    "failed": 198,
+    "pass_rate": 0.9681,
+    "threshold": 0.97,
+    "status": "warn",
+    "examples": [
+     "BNK-5521",
+     "BNK-5530",
+     "BNK-5602"
+    ],
+    "fix_hint": "Investigate unmatched deposits; post card settlements net of fees.",
+    "used_by": [
+     "cash_forecast"
+    ],
+    "pack": "core",
+    "frameworks": [
+     {
+      "name": "DAMA-DMBOK",
+      "ref": "Consistency"
+     },
+     {
+      "name": "ISO/IEC 25012",
+      "ref": "Consistency"
+     },
+     {
+      "name": "SOX / IPE",
+      "ref": "Bank reconciliation"
+     },
+     {
+      "name": "BCBS 239",
+      "ref": "Principle 3 Accuracy & Integrity"
+     },
+     {
+      "name": "SR 11-7",
+      "ref": "Model input data quality"
+     }
+    ]
+   },
+   {
+    "id": "T01",
+    "dataset": "ap_invoices",
+    "dimension": "timeliness",
+    "rule": "Invoice entered within 5 days of invoice date",
+    "severity": "minor",
+    "passed": 4268,
+    "failed": 582,
+    "pass_rate": 0.88,
+    "threshold": 0.9,
+    "status": "warn",
+    "examples": [
+     "AP-10101",
+     "AP-10144",
+     "AP-10199"
+    ],
+    "fix_hint": "Scan paper invoices at the dock the day they arrive.",
+    "used_by": [
+     "cash_forecast"
+    ],
+    "pack": "core",
+    "frameworks": [
+     {
+      "name": "DAMA-DMBOK",
+      "ref": "Timeliness"
+     },
+     {
+      "name": "ISO/IEC 25012",
+      "ref": "Currentness"
+     },
+     {
+      "name": "BCBS 239",
+      "ref": "Principle 5 Timeliness"
+     },
+     {
+      "name": "SR 11-7",
+      "ref": "Model input data quality"
+     }
+    ]
+   },
+   {
+    "id": "T02",
+    "dataset": "pos_sales",
+    "dimension": "timeliness",
+    "rule": "POS feed no older than 24 hours",
+    "severity": "major",
+    "passed": 21840,
+    "failed": 0,
+    "pass_rate": 1.0,
+    "threshold": 1.0,
+    "status": "pass",
+    "examples": [],
+    "fix_hint": "Restart the POS export job if this fails.",
+    "used_by": [
+     "pos_forecast"
+    ],
+    "pack": "core",
+    "frameworks": [
+     {
+      "name": "DAMA-DMBOK",
+      "ref": "Timeliness"
+     },
+     {
+      "name": "ISO/IEC 25012",
+      "ref": "Currentness"
+     },
+     {
+      "name": "SR 11-7",
+      "ref": "Model input data quality"
+     }
+    ]
+   },
+   {
+    "id": "U01",
+    "dataset": "ap_invoices",
+    "dimension": "uniqueness",
+    "rule": "No duplicate vendor + invoice number + amount",
+    "severity": "critical",
+    "passed": 4838,
+    "failed": 12,
+    "pass_rate": 0.9975,
+    "threshold": 1.0,
+    "status": "fail",
+    "examples": [
+     "AP-10422/AP-10423",
+     "AP-10980/AP-10981"
+    ],
+    "fix_hint": "Block the second copy; duplicates are the most common overpayment.",
+    "used_by": [
+     "anomaly",
+     "cash_forecast"
+    ],
+    "pack": "core",
+    "frameworks": [
+     {
+      "name": "DAMA-DMBOK",
+      "ref": "Uniqueness"
+     },
+     {
+      "name": "ISO/IEC 25012",
+      "ref": "Accuracy"
+     },
+     {
+      "name": "SOX / IPE",
+      "ref": "Duplicate payment prevention"
+     },
+     {
+      "name": "BCBS 239",
+      "ref": "Principle 3 Accuracy & Integrity"
+     },
+     {
+      "name": "SR 11-7",
+      "ref": "Model input data quality"
+     }
+    ]
+   },
+   {
+    "id": "U02",
+    "dataset": "ar_invoices",
+    "dimension": "uniqueness",
+    "rule": "AR invoice numbers are unique",
+    "severity": "critical",
+    "passed": 3083,
+    "failed": 37,
+    "pass_rate": 0.9881,
+    "threshold": 1.0,
+    "status": "fail",
+    "examples": [
+     "AR-2201",
+     "AR-2244",
+     "AR-2290"
+    ],
+    "fix_hint": "Merge duplicate AR rows before scoring late-payment risk.",
+    "used_by": [
+     "ar_late_lr"
+    ],
+    "pack": "core",
+    "frameworks": [
+     {
+      "name": "DAMA-DMBOK",
+      "ref": "Uniqueness"
+     },
+     {
+      "name": "ISO/IEC 25012",
+      "ref": "Accuracy"
+     },
+     {
+      "name": "SR 11-7",
+      "ref": "Model input data quality"
+     }
+    ]
+   },
+   {
+    "id": "I01",
+    "dataset": "ap_invoices",
+    "dimension": "integrity",
+    "rule": "Every invoice vendor_id exists in vendor master",
+    "severity": "critical",
+    "passed": 4850,
+    "failed": 0,
+    "pass_rate": 1.0,
+    "threshold": 1.0,
+    "status": "pass",
+    "examples": [],
+    "fix_hint": "Add vendor to master with verified W-9 before posting.",
+    "used_by": [
+     "anomaly"
+    ],
+    "pack": "core",
+    "frameworks": [
+     {
+      "name": "DAMA-DMBOK",
+      "ref": "Integrity"
+     },
+     {
+      "name": "ISO/IEC 25012",
+      "ref": "Consistency"
+     },
+     {
+      "name": "SOX / IPE",
+      "ref": "Vendor master control"
+     }
+    ]
+   },
+   {
+    "id": "I02",
+    "dataset": "vendors",
+    "dimension": "integrity",
+    "rule": "Vendor bank account changes confirmed by call-back",
+    "severity": "critical",
+    "passed": 63,
+    "failed": 1,
+    "pass_rate": 0.9844,
+    "threshold": 1.0,
+    "status": "fail",
+    "examples": [
+     "VEN-031"
+    ],
+    "fix_hint": "HOLD payments; call the vendor at a known number to verify the change.",
+    "used_by": [
+     "payment_hold"
+    ],
+    "pack": "core",
+    "frameworks": [
+     {
+      "name": "DAMA-DMBOK",
+      "ref": "Integrity"
+     },
+     {
+      "name": "ISO/IEC 25012",
+      "ref": "Credibility"
+     },
+     {
+      "name": "SOX / IPE",
+      "ref": "Vendor bank-change call-back control"
+     }
+    ]
+   },
+   {
+    "id": "P01",
+    "dataset": "pos_sales",
+    "dimension": "plausibility",
+    "rule": "Daily store sales within 4 sigma of 8-week same-weekday mean",
+    "severity": "minor",
+    "passed": 21730,
+    "failed": 110,
+    "pass_rate": 0.995,
+    "threshold": 0.99,
+    "status": "pass",
+    "examples": [
+     "POS-2026-11-26",
+     "POS-2026-11-27"
+    ],
+    "fix_hint": "Holiday spikes are real; tag them instead of dropping.",
+    "used_by": [
+     "pos_forecast"
+    ],
+    "pack": "core",
+    "frameworks": [
+     {
+      "name": "DAMA-DMBOK",
+      "ref": "Accuracy"
+     },
+     {
+      "name": "ISO/IEC 25012",
+      "ref": "Credibility"
+     },
+     {
+      "name": "SR 11-7",
+      "ref": "Model input data quality"
+     }
+    ]
+   },
+   {
+    "id": "M03",
+    "dataset": "vendor_invoices",
+    "dimension": "plausibility",
+    "rule": "Shrink / trim loss per case within species norm",
+    "severity": "minor",
+    "passed": 0,
+    "failed": 0,
+    "pass_rate": null,
+    "threshold": 0.98,
+    "status": "n/a",
+    "examples": [],
+    "fix_hint": "Enable when yield data is captured.",
+    "used_by": [
+     "margin_model"
+    ],
+    "pack": "meat",
+    "reason": "input data unavailable",
+    "frameworks": [
+     {
+      "name": "DAMA-DMBOK",
+      "ref": "Accuracy"
+     },
+     {
+      "name": "ISO/IEC 25012",
+      "ref": "Credibility"
+     }
+    ]
+   }
+  ],
+  "gating": {
+   "policy": "Critical check failure: record excluded from model training and payment HELD. dq_score below 0.80: kept with sample_weight = dq_score and flagged. Otherwise full weight.",
+   "excluded": {
+    "ar_invoices": 37,
+    "ap_invoices": 71,
+    "vendors": 1
+   },
+   "downweighted": {
+    "ar_invoices": 112,
+    "receiving": 649,
+    "pos_sales": 110
+   }
+  },
+  "benchmark": {
+   "rows": [
+    {
+     "corruption_pct": 0,
+     "model": "LR",
+     "metric": "AUC",
+     "no_gating": 0.842,
+     "with_gating": 0.842
+    },
+    {
+     "corruption_pct": 5,
+     "model": "LR",
+     "metric": "AUC",
+     "no_gating": 0.811,
+     "with_gating": 0.836
+    },
+    {
+     "corruption_pct": 10,
+     "model": "LR",
+     "metric": "AUC",
+     "no_gating": 0.774,
+     "with_gating": 0.829
+    },
+    {
+     "corruption_pct": 20,
+     "model": "LR",
+     "metric": "AUC",
+     "no_gating": 0.712,
+     "with_gating": 0.815
+    },
+    {
+     "corruption_pct": 0,
+     "model": "POS",
+     "metric": "MAPE",
+     "no_gating": 6.1,
+     "with_gating": 6.1
+    },
+    {
+     "corruption_pct": 5,
+     "model": "POS",
+     "metric": "MAPE",
+     "no_gating": 7.9,
+     "with_gating": 6.4
+    },
+    {
+     "corruption_pct": 10,
+     "model": "POS",
+     "metric": "MAPE",
+     "no_gating": 9.8,
+     "with_gating": 6.9
+    },
+    {
+     "corruption_pct": 20,
+     "model": "POS",
+     "metric": "MAPE",
+     "no_gating": 14.2,
+     "with_gating": 7.6
+    }
+   ],
+   "summary": "At 20% corrupted records, DQ gating keeps late-payment LR AUC at 0.815 (vs 0.712 ungated) and POS forecast MAPE at 7.6% (vs 14.2%)."
+  },
+  "references": {
+   "usda_beef_choice_cwt": 362.48,
+   "usda_pork_cutout_cwt": 96.12,
+   "report_date": "2026-12-04",
+   "fred": {
+    "DPRIME": 7.5,
+    "PCU3116123116121": 312.4
+   }
+  },
+  "packs": [
+   {
+    "name": "core",
+    "enabled": true,
+    "n_checks": 12
+   },
+   {
+    "name": "meat",
+    "enabled": true,
+    "n_checks": 3
+   }
+  ]
+ }
+}

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Treasury Terminal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="panels/intake.css">
+<link rel="stylesheet" href="panels/quality.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 fill=%22%2305070b%22/%3E%3Crect x=%224%22 y=%224%22 width=%228%22 height=%228%22 fill=%22%23f5c451%22/%3E%3C/svg%3E">
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+</head>
+<body>
+<div id="boot" aria-live="polite">
+  <div class="boot-box">
+    <div class="wordmark big">TREASURY <span>TERMINAL</span></div>
+    <div class="boot-sub">INITIALISING DATA LINKS</div>
+    <ul id="boot-list"></ul>
+  </div>
+</div>
+
+<div id="kill-banner" hidden>KILL SWITCH ENGAGED: proposals are read-only</div>
+
+<header class="topbar">
+  <div class="wordmark">TREASURY <span>TERMINAL</span></div>
+  <a class="btn ghost" href="counter.html" title="Phone counter assistant: fictional flower shop, staged clips">COUNTER (CHINATOWN DEMO)</a>
+  <div class="company dim" title="Industry-generic treasury product; the demo runs on one example customer">DEMO CUSTOMER: PRIME CUT PROVISIONS (MEAT RETAIL)</div>
+  <div class="live"><i class="dot"></i>LIVE <span class="dim">DATA AS OF</span> <b id="asof">—</b></div>
+  <div class="clock"><b id="clock">—</b> <span class="dim">ET</span></div>
+  <div id="pills" class="pills"></div>
+  <div class="spacer"></div>
+  <div class="llm">LLM <b id="llm">—</b></div>
+  <button id="lite" class="btn ghost" aria-pressed="false">LITE</button>
+  <button id="reset" class="btn ghost" title="Clear proposals, kill switch and sim ledger; start a new audit chain">RESET DEMO</button>
+  <button id="kill" class="btn danger">KILL</button>
+</header>
+
+<div class="ticker"><div id="ticker-track" class="ticker-track"></div></div>
+
+<main class="grid">
+  <aside class="rail left">
+    <section class="panel">
+      <h2>Cash Position</h2>
+      <div id="kpis" class="kpis"></div>
+    </section>
+    <section class="panel">
+      <h2>Risk Gauges</h2>
+      <div id="gauges"></div>
+    </section>
+    <section class="panel">
+      <h2>Rates + FX</h2>
+      <div id="rates"></div>
+    </section>
+  </aside>
+
+  <section class="center panel">
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="forecast" class="on">Forecast</button>
+      <button role="tab" data-tab="payables">Payables</button>
+      <button role="tab" data-tab="intake">Paper Intake</button>
+      <button role="tab" data-tab="quality">Data Quality</button>
+      <button role="tab" data-tab="scores">Scoring Signals</button>
+      <button role="tab" data-tab="variance">Variance</button>
+      <button role="tab" data-tab="fx">FX Risk</button>
+      <button role="tab" data-tab="audit">Audit</button>
+    </nav>
+    <div class="tab-body">
+      <div data-pane="forecast" class="pane on">
+        <div id="fc-head" class="stat-row"></div>
+        <div id="ch-forecast" class="chart tall"></div>
+      </div>
+      <div data-pane="payables" class="pane">
+        <div id="ap-head" class="stat-row"></div>
+        <h3 class="lbl">Payment runs · Tue / Thu only</h3>
+        <div id="ap-runs" class="runs"></div>
+        <h3 class="lbl">On hold · three-way match exceptions</h3>
+        <div class="table-wrap"><table id="ap-held" class="tbl"></table></div>
+        <h3 class="lbl">Early-pay discounts</h3>
+        <div id="ap-disc" class="stat-row"></div>
+        <div class="table-wrap"><table id="ap-disc-table" class="tbl"></table></div>
+      </div>
+      <div data-pane="intake" class="pane"><div id="intake-mount"></div></div>
+      <div data-pane="quality" class="pane"><div id="quality-mount"></div></div>
+      <div data-pane="scores" class="pane">
+        <div id="metrics" class="stat-row"></div>
+        <div class="table-wrap"><table id="score-table" class="tbl"></table></div>
+      </div>
+      <div data-pane="variance" class="pane">
+        <div id="var-head" class="stat-row"></div>
+        <div id="ch-waterfall" class="chart"></div>
+        <div class="table-wrap"><table id="var-table" class="tbl"></table></div>
+      </div>
+      <div data-pane="fx" class="pane">
+        <div id="fx-head" class="stat-row"></div>
+        <div id="ch-fx" class="chart"></div>
+      </div>
+      <div data-pane="audit" class="pane">
+        <div class="stat-row"><span id="chain" class="badge">CHAIN —</span><button id="audit-refresh" class="btn ghost">REFRESH</button></div>
+        <div class="table-wrap"><table id="audit-table" class="tbl"></table></div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="rail right">
+    <section class="panel">
+      <h2>Agent Console</h2>
+      <form id="agent-form" class="agent-form">
+        <input id="agent-input" autocomplete="off" placeholder="Ask the treasury agent…" aria-label="Agent message">
+        <button type="button" id="lang-btn" class="btn" title="Answer language (voice + text)" aria-label="Switch language">EN</button>
+        <button type="button" id="mic-btn" class="btn" title="Speak your question" aria-label="Speak your question" aria-pressed="false">MIC</button>
+        <button type="button" id="tts-btn" class="btn" title="Read answers aloud" aria-label="Read answers aloud" aria-pressed="true">🔊</button>
+        <button class="btn gold">RUN</button>
+      </form>
+      <div id="chips" class="chips"></div>
+      <div id="trace" class="trace"></div>
+    </section>
+    <section class="panel">
+      <h2>Recommended Actions</h2>
+      <div id="proposals"></div>
+    </section>
+    <section class="panel">
+      <h2>Since Last Run</h2>
+      <div id="delta"></div>
+    </section>
+    <section class="panel">
+      <h2>Alerts</h2>
+      <div id="alerts"></div>
+    </section>
+  </aside>
+</main>
+
+<div id="drawer" class="drawer" hidden>
+  <div class="drawer-box panel">
+    <button id="drawer-close" class="btn ghost close" aria-label="Close">✕</button>
+    <div id="drawer-body"></div>
+    <div id="ch-cusum" class="chart"></div>
+  </div>
+</div>
+
+<script src="charts.js?v=4"></script>
+<script src="panels/intake.js"></script>
+<script src="panels/quality.js"></script>
+<script src="app.js?v=4"></script>
+</body>
+</html>
