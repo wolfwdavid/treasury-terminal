@@ -29,7 +29,13 @@ Override the model with `LLM_MODEL`. `LLM_MODE` picks how the model is used:
 With Ollama, `OLLAMA_KEEP_ALIVE` (default `30m`) keeps the model loaded, and the app pre-loads it on startup.
 The topbar badge shows provider and mode, e.g. `GEMMA 4 · LOCAL · HYBRID`.
 
-**Demo reset:** the RESET DEMO button (click twice) or `POST /api/reset` clears proposals, the sim ledger and the kill switch, and archives the audit log so a new chain starts.
+**Auth (required for approvals, kill, reset, recompute):** set these in `.env` or the environment before starting the server.
+- `TT_APPROVER_TOKENS=Treasurer:<token>,CFO:<token>`: one distinct random token per approver (`openssl rand -hex 32`). Approve and reject need `Authorization: Bearer <token>`; the approver's name comes from the token, not from the request body, so two approvals need two different tokens.
+- `TT_ADMIN_TOKEN=<token>`: needed for `POST /api/kill`, `/api/reset` and `/api/recompute`.
+- Unset means those routes answer 503. The UI asks for a token the first time it is needed and keeps it in `sessionStorage` for that tab only.
+- `TT_DEMO_INSECURE_NO_AUTH=1` turns auth off for a demo on your own machine (the server logs a warning at startup). Anyone who can reach the port can then approve under any name, so never use it on a shared or public host.
+
+**Demo reset:** the RESET DEMO button (click twice) or `POST /api/reset` (admin token) clears proposals, the sim ledger and the kill switch, and archives the audit log so a new chain starts.
 
 Run the tests with `uv run pytest -q`.
 
@@ -53,7 +59,7 @@ app/main.py                  FastAPI: REST + SSE stream, serves web/; app/intake
 web/                         single-page terminal UI (plain HTML/CSS/JS, ECharts from CDN, no build step)
 ```
 
-The snapshot is the only thing the UI and the agent read. The agent has read tools and `propose_*` tools; it has no tool that executes anything. Approvals happen over HTTP from a named human approver. Executions are simulated and appended to `out/sim_ledger.jsonl`.
+The snapshot is the only thing the UI and the agent read. The agent has read tools and `propose_*` tools; it has no tool that executes anything. Approvals happen over HTTP from a human approver identified by a bearer token. Executions are simulated and appended to `out/sim_ledger.jsonl`.
 
 ## Data disclosure
 
