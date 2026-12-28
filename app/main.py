@@ -7,14 +7,14 @@ import threading
 import uuid
 from contextlib import asynccontextmanager
 
-from fastapi import Body, FastAPI, HTTPException
+from fastapi import Body, Depends, FastAPI, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from sse_starlette.sse import EventSourceResponse
 
 from agent import audit, llm, loop, proposals, tools
 from agent.audit import ROOT
-from app import counter_routes, intake_routes
+from app import auth, counter_routes, intake_routes
 from engine.store import atlas
 
 _subscribers: set[asyncio.Queue] = set()
@@ -24,6 +24,7 @@ _LOOP: dict = {}
 @asynccontextmanager
 async def lifespan(_app):
     _LOOP["loop"] = asyncio.get_running_loop()
+    auth.warn_at_startup()
     tools.load_snapshot()  # out/snapshot.json, else the test fixture
     if llm.provider() == "ollama":  # pre-load the model so the first demo call is not cold
         threading.Thread(target=llm.warm, daemon=True).start()
@@ -77,7 +78,7 @@ def snapshot():
     return tools.snapshot()
 
 
-@app.post("/api/recompute")
+@app.post("/api/recompute", dependencies=[Depends(auth.admin)])
 async def recompute():
     try:
         from engine.pipeline import run_all
@@ -137,9 +138,12 @@ def list_proposals():
     return sorted(proposals.load().values(), key=lambda p: p["created_at"], reverse=True)
 
 
-def _decide(fn, pid: str, body: dict):
+def _decide(fn, pid: str, body: dict, who: str | None):
+    named = (body or {}).get("approver", "")
+    if who is not None and named and named != who:  # the token decides who approves, not the body
+        raise HTTPException(403, f"this token belongs to {who}, not {named}")
     try:
-        p = fn(pid, (body or {}).get("approver", ""))
+        p = fn(pid, named, "demo-unauthenticated") if who is None else fn(pid, who, "token")
     except proposals.ApprovalError as e:
         raise HTTPException(e.code, str(e))
     publish("proposal", p)
@@ -147,13 +151,13 @@ def _decide(fn, pid: str, body: dict):
 
 
 @app.post("/api/proposals/{pid}/approve")
-def approve(pid: str, body: dict = Body(default={})):
-    return _decide(proposals.approve, pid, body)
+def approve(pid: str, body: dict = Body(default={}), who: str | None = Depends(auth.approver)):
+    return _decide(proposals.approve, pid, body, who)
 
 
 @app.post("/api/proposals/{pid}/reject")
-def reject(pid: str, body: dict = Body(default={})):
-    return _decide(proposals.reject, pid, body)
+def reject(pid: str, body: dict = Body(default={}), who: str | None = Depends(auth.approver)):
+    return _decide(proposals.reject, pid, body, who)
 
 
 @app.get("/api/audit")
@@ -172,14 +176,14 @@ def policy():
     return tools.policy()
 
 
-@app.post("/api/kill")
+@app.post("/api/kill", dependencies=[Depends(auth.admin)])
 def kill():
     proposals.kill()
     publish("kill", {"killed": True})
     return {"killed": True}
 
 
-@app.post("/api/reset")
+@app.post("/api/reset", dependencies=[Depends(auth.admin)])
 def reset():
     out = proposals.reset()
     publish("reset", out)
