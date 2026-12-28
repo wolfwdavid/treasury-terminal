@@ -16,8 +16,21 @@ async function getJSON(url, opts) {
 }
 // static hosting (GitHub Pages) has no API: say so instead of surfacing "405 Method Not Allowed"
 const STATIC_MSG = 'This is the static demo (no server), so the agent, approvals and reset are off here. Run it locally for the full agent, or open the Counter page, which works fully in the browser.';
-const post = (url, body) => S.live === false ? Promise.reject(new Error(STATIC_MSG))
-  : getJSON(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
+// `who` (an approver name or 'admin') picks the bearer token: typed once per tab, kept in sessionStorage, never shipped in this file
+const tokKey = who => `tt_tok_${who}`;
+const tokGet = who => { try { return sessionStorage.getItem(tokKey(who)); } catch { return null; } };
+const tokSet = (who, t) => { try { t ? sessionStorage.setItem(tokKey(who), t) : sessionStorage.removeItem(tokKey(who)); } catch { /* storage blocked: asked again next time */ } };
+const send = (url, body, tok) => getJSON(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(tok ? { Authorization: `Bearer ${tok}` } : {}) }, body: JSON.stringify(body ?? {}) });
+const post = (url, body, who) => S.live === false ? Promise.reject(new Error(STATIC_MSG))
+  : send(url, body, who && tokGet(who))
+      .catch(e => {
+        if (who && (e.status === 401 || e.status === 403)) tokSet(who, null); // wrong or mismatched token: forget it
+        if (who && e.status === 401) {
+          const t = (prompt(`Access token for ${who}`) ?? '').trim();
+          if (t) { tokSet(who, t); return send(url, body, t).catch(e2 => { if (e2.status === 401 || e2.status === 403) tokSet(who, null); throw e2; }); }
+        }
+        throw e;
+      })
       .catch(e => { if (e.status === 405 || e.status === 404) throw new Error(STATIC_MSG); throw e; });
 
 /* ---------------- boot ---------------- */
@@ -385,7 +398,7 @@ function renderProposals(flashId) {
 }
 async function actOnProposal(card, act) {
   const id = card.dataset.id, approver = card.querySelector('select')?.value;
-  try { upsertProposal(await post(`/api/proposals/${encodeURIComponent(id)}/${act}`, { approver }), true); }
+  try { upsertProposal(await post(`/api/proposals/${encodeURIComponent(id)}/${act}`, { approver }, approver), true); }
   catch (e) { card.querySelector('.err').textContent = `${act} failed: ${e.message}`; }
 }
 
@@ -465,7 +478,7 @@ $('audit-refresh').onclick = renderAudit;
 $('lite').onclick = () => setLite(!document.body.classList.contains('lite'));
 $('kill').onclick = async () => {
   if (!confirm('Engage kill switch? All proposals become read-only.')) return;
-  try { await post('/api/kill'); setKilled(true); } catch (e) { alert(`Kill failed: ${e.message}`); }
+  try { await post('/api/kill', null, 'admin'); setKilled(true); } catch (e) { alert(`Kill failed: ${e.message}`); }
 };
 $('reset').onclick = async () => {
   const b = $('reset');
@@ -475,7 +488,7 @@ $('reset').onclick = async () => {
     return;
   }
   clearTimeout(S.resetTimer); b.classList.remove('armed'); b.disabled = true; b.textContent = 'RESETTING…';
-  try { await post('/api/reset'); onReset(); b.textContent = 'RESET DEMO'; }
+  try { await post('/api/reset', null, 'admin'); onReset(); b.textContent = 'RESET DEMO'; }
   catch (e) { b.textContent = 'RESET FAILED'; console.warn(e); setTimeout(() => { b.textContent = 'RESET DEMO'; }, 3000); }
   b.disabled = false;
 };

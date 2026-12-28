@@ -85,26 +85,27 @@ def _get_pending(store: dict, pid: str, approver: str) -> dict:
     return p
 
 
-def approve(pid: str, approver: str) -> dict:
+def approve(pid: str, approver: str, auth: str = "unverified") -> dict:
     with _lock:
         store = load()
         p = _get_pending(store, pid, approver)
         if any(a["approver"] == approver for a in p["approvals"]):
             raise ApprovalError(409, f"{approver} already approved; a distinct approver is required")
         p["approvals"].append({"approver": approver, "ts": _now()})
-        audit.append(approver, "approval", {"proposal_id": pid, "n": len(p["approvals"]), "required": p["approvals_required"]})
+        audit.append(approver, "approval", {"proposal_id": pid, "n": len(p["approvals"]), "required": p["approvals_required"],
+                                           "auth": auth})
         if len(p["approvals"]) >= p["approvals_required"]:
             _execute(p, approver)
         _save(store)
         return p
 
 
-def reject(pid: str, approver: str) -> dict:
+def reject(pid: str, approver: str, auth: str = "unverified") -> dict:
     with _lock:
         store = load()
         p = _get_pending(store, pid, approver)
         p["status"] = "REJECTED"
-        audit.append(approver, "approval", {"proposal_id": pid, "decision": "reject"})
+        audit.append(approver, "approval", {"proposal_id": pid, "decision": "reject", "auth": auth})
         _save(store)
         return p
 
